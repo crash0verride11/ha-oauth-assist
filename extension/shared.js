@@ -168,7 +168,12 @@ function validateProfile(raw) {
     return { ok: false, errors: ["Profile must be a JSON object."] };
   }
   if (raw.schemaVersion !== PROFILE_SCHEMA_VERSION) {
-    errors.push(`schemaVersion must be ${PROFILE_SCHEMA_VERSION}.`);
+    // A profile written for a newer extension isn't malformed; say what's needed.
+    errors.push(
+      typeof raw.schemaVersion === "number" && raw.schemaVersion > PROFILE_SCHEMA_VERSION
+        ? `schemaVersion ${raw.schemaVersion} needs a newer version of OAuth Assist for HA.`
+        : `schemaVersion must be ${PROFILE_SCHEMA_VERSION}.`,
+    );
   }
   if (typeof raw.id !== "string" || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(raw.id)) {
     errors.push("id must be a short lowercase slug ([a-z0-9-]).");

@@ -42,8 +42,11 @@ The background worker listens to `webNavigation.onBeforeNavigate` /
 `onErrorOccurred` (custom schemes surface in one or the other depending on
 browser) and `tabs.onUpdated` (for IdPs that reach the callback via
 `history.pushState`). A navigation matching an enabled profile's redirect
-prefix is parsed for `code` and `state`; Home Assistant flows are rewritten to
-the pinned redirect service, everything else goes to the local capture page.
+prefix is parsed for `code`, `error` and `state`; a URL with neither `code`
+nor `error` isn't an OAuth response and is left alone. Home Assistant flows
+are rewritten to the pinned redirect service (errors too, so the flow aborts
+right away instead of timing out); everything else goes to the local capture
+page.
 Captured values pass through `chrome.storage`, never through page URLs.
 
 Profiles with `requestHeaders` become `declarativeNetRequest` dynamic rules,
