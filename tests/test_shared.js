@@ -47,6 +47,10 @@ const acme = {
   state: { rule: "ha-jwt" },
 };
 t("fixture validates", A.validateProfile(acme).ok);
+t("newer schemaVersion says to update",
+  A.validateProfile({ ...acme, schemaVersion: 2 }).errors?.[0] === "schemaVersion 2 needs a newer version of OAuth Assist for HA.");
+t("bad schemaVersion keeps plain message",
+  A.validateProfile({ ...acme, schemaVersion: "1" }).errors?.[0] === "schemaVersion must be 1.");
 const variants = [
   ["missing id", { ...acme, id: undefined }],
   ["bad id chars", { ...acme, id: "Acme App!" }],
@@ -215,6 +219,32 @@ load(path.join(EXT, "background.js"));
   globalThis._nav = null;
   await handleRedirect(1, `https://login.acme-app.com/ios/cb?code=IOS1&state=${haState}`);
   t("duplicate suppressed", globalThis._nav === null);
+
+  // No code and no error: not an OAuth response (e.g. a manual login reaching
+  // the redirect URI). Left alone, and it doesn't consume the de-dupe slot.
+  globalThis._nav = null;
+  globalThis._stored = null;
+  await handleRedirect(1, "com.acme.app://callback");
+  t("bare prefix ignored", globalThis._nav === null && globalThis._stored === null);
+  await handleRedirect(1, `com.acme.app://callback?state=${haState}`);
+  t("state-only ignored", globalThis._nav === null && globalThis._stored === null);
+  await handleRedirect(1, `com.acme.app://callback?code=AFTERBARE&state=${haState}`);
+  t("real callback after bare still forwarded", globalThis._nav && globalThis._nav.includes("code=AFTERBARE"));
+
+  // HA flow error -> forwarded to HA so the flow aborts
+  globalThis._nav = null;
+  await handleRedirect(1, `com.acme.app://callback?error=access_denied&error_description=User%20cancelled&state=${haState}`);
+  const errFwd = globalThis._nav ? new URL(globalThis._nav) : null;
+  t("HA flow error forwarded", errFwd && errFwd.origin + errFwd.pathname === "https://my.home-assistant.io/redirect/oauth");
+  t("error forward carries error + state", errFwd?.searchParams.get("error") === "access_denied" && errFwd?.searchParams.get("state") === haState);
+  t("error forward carries description", errFwd?.searchParams.get("error_description") === "User cancelled");
+  t("error forward has no code", !errFwd?.searchParams.has("code"));
+
+  // Non-HA error -> capture page, as before
+  globalThis._nav = null;
+  await handleRedirect(1, `com.acme.app://callback?error=access_denied&state=${nonHaState}`);
+  t("non-HA error goes to capture", globalThis._nav === "chrome-extension://fake/capture.html");
+  t("non-HA error stored", globalThis._stored?.lastCapture?.error === "access_denied" && globalThis._stored.lastCapture.code === "");
 
   // --- header rule sync ---
   await syncHeaderRules();
