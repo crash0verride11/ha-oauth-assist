@@ -108,7 +108,8 @@ changes. A packaged build may additionally ship presets via
 
 - **Chrome / Edge:** [Chrome Web Store](https://chromewebstore.google.com/detail/oauth-assist-for-ha/mdoleppdlojmeeogmmocmjnkemecaofh).
   In Edge, allow extensions from other stores when prompted.
-- **Firefox:** coming to Firefox Add-ons (AMO).
+- **Firefox:** [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/oauth-assist-for-ha/)
+  (desktop, Firefox 140 or later).
 
 Then import the provider profile published with your integration on the
 extension's options page, click *Enable*, accept the site-permission prompt,
@@ -190,8 +191,7 @@ A redesigned set may replace it in a later release.
 
 ## Roadmap
 
-1. Publish a signed build to Firefox AMO (Chrome Web Store: done).
-2. Link the reproducible build ([Packaging](#packaging)) from the store
+1. Link the reproducible build ([Packaging](#packaging)) from the store
    listings.
-3. Phase 2: an `initiation` capture step type for providers whose flow needs
+2. Phase 2: an `initiation` capture step type for providers whose flow needs
    an extra handoff before the final redirect.
