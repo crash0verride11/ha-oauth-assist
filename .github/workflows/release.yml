@@ -16,7 +16,14 @@ permissions:
   contents: write
 
 jobs:
+  # Tests and lint (ci.yml). The release only runs if they pass.
+  checks:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   release:
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,11 +31,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-
-      - name: Test
-        run: |
-          node tests/test_shared.js
-          node tests/test_build.js
 
       - name: Check tag matches manifest version
         run: |
