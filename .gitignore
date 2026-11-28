@@ -12,3 +12,6 @@ dist/
 
 # Local agent instructions
 CLAUDE.md
+
+# Icon source files (local for now)
+design/
