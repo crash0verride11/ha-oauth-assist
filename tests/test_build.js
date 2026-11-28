@@ -39,7 +39,7 @@ const files = (c, f) => ({
   "shared.js": Buffer.from("// shared"),
 });
 t("matching manifests pass", B.checkManifests(files(chromeM, firefoxM)) === "0.1.0");
-t("version drift rejected", throws(() => B.checkManifests(files(chromeM, { ...firefoxM, version: "0.1.1" }))));
+t("version drift rejected", throws(() => B.checkManifests(files(chromeM, { ...firefoxM, version: "0.1.2" }))));
 t("permission drift rejected", throws(() =>
   B.checkManifests(files(chromeM, { ...firefoxM, permissions: ["tabs"] }))));
 t("missing firefox manifest rejected", throws(() =>
