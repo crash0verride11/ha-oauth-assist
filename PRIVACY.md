@@ -19,9 +19,9 @@ Nothing is synced or sent to the developer or anyone else.
 **Request headers.** A profile may change the User-Agent and related
 browser-identity headers on its own login site, only after you enable it.
 
-**Cookies.** If you click "Clear login cookies" in the popup, the
-extension deletes cookies for your active providers' login sites. It does
-not read or keep their contents.
+**Cookies.** If you click "Clear cookies" next to a provider in the popup,
+the extension deletes cookies for that provider's login sites. It does not
+read or keep their contents.
 
 The developer does not collect, sell, or share any user data.
 

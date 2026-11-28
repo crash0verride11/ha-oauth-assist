@@ -109,5 +109,3 @@ manifests reference 16, 32, 48, 96 and 128 px PNGs in `extension/icons/`.
    listings.
 2. Phase 2: an `initiation` capture step type for providers whose flow needs
    an extra handoff before the final redirect.
-3. Clear login cookies per provider. The popup's button currently clears
-   them for every active provider, even when only one login is stuck.

@@ -270,6 +270,17 @@ function loginOriginHost(pattern) {
 }
 
 /**
+ * Cookie domains for one profile's login sites, deduplicated. A bare "*" host
+ * (https://*\/*) is skipped: it is not a login site, and clearing it would
+ * wipe cookies everywhere.
+ */
+function profileCookieDomains(profile) {
+  return [...new Set(profile.loginOrigins.map(loginOriginHost))].filter(
+    (host) => host && host !== "*",
+  );
+}
+
+/**
  * declarativeNetRequest dynamic rules for the given (enabled) profiles: one
  * modifyHeaders rule per profile that declares requestHeaders, scoped to its
  * login hosts. Used with declarativeNetRequestWithHostAccess, so a rule is
@@ -342,6 +353,7 @@ if (typeof globalThis !== "undefined") {
     validateProfile,
     profileRedirectPrefixes,
     loginOriginHost,
+    profileCookieDomains,
     buildHeaderRules,
     loadProfileStore,
     loadPresets,
