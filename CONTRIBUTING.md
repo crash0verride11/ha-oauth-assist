@@ -1,0 +1,108 @@
+# Contributing
+
+Plain JavaScript, Manifest V3, no framework, bundler or dependencies. You
+need Node and git, and nothing else.
+
+## Repository layout
+
+- [extension/](extension/): the extension itself. Load this directory
+  unpacked for development.
+- [extension/profiles/](extension/profiles/): the
+  [profile schema](extension/profiles/profile.schema.json). Provider profiles
+  themselves are not part of this repository; users import them.
+- [scripts/build.js](scripts/build.js): reproducible store packages (see
+  [Packaging](#packaging)).
+- [tests/](tests/): Node-based tests.
+
+## Running it locally
+
+1. Chrome / Edge: `chrome://extensions` → enable Developer mode → *Load
+   unpacked* → select [extension/](extension/).
+2. Firefox: Chrome MV3 requires `background.service_worker` and Firefox MV3
+   requires `background.scripts`, and each rejects the other's key. Copy the
+   `extension/` folder, replace its `manifest.json` with
+   [manifest.firefox.json](extension/manifest.firefox.json), then
+   `about:debugging` → *Load Temporary Add-on*.
+3. Import a profile on the options page, enable it, and start the
+   integration's login from Home Assistant.
+
+## Tests
+
+```sh
+node tests/test_shared.js   # profile validation and the capture/forward logic
+node tests/test_build.js    # the packager
+```
+
+`test_shared.js` also validates any local profiles in `extension/profiles/`,
+so a stale local profile can fail the suite.
+
+## How it works
+
+The background worker listens to `webNavigation.onBeforeNavigate` /
+`onErrorOccurred` (custom schemes surface in one or the other depending on
+browser) and `tabs.onUpdated` (for IdPs that reach the callback via
+`history.pushState`). A navigation matching an enabled profile's redirect
+prefix is parsed for `code` and `state`; Home Assistant flows are rewritten to
+the pinned redirect service, everything else goes to the local capture page.
+Captured values pass through `chrome.storage`, never through page URLs.
+
+Profiles with `requestHeaders` become `declarativeNetRequest` dynamic rules,
+rebuilt whenever the enabled profiles change. The extension uses
+`declarativeNetRequestWithHostAccess`, so a rule has no effect on any host
+whose permission the user hasn't granted.
+
+Enabling a profile stores a copy of it. On extension update, copies of bundled
+presets are refreshed from the packaged versions. If a new version needs a
+login site the user hasn't granted, it is switched off until they enable it
+again. Re-importing an imported profile replaces it and switches it off, so
+enabling it asks for consent to the new version.
+
+A packaged build may ship presets via `profiles/index.json`; the store builds
+ship none.
+
+## Packaging
+
+```sh
+node scripts/build.js [git-ref]   # default: HEAD
+```
+
+This writes `dist/oauth-assist-for-ha-<version>-chrome.zip` and
+`-firefox.zip` and prints their SHA-256 hashes.
+
+- **Built from git, not the working directory.** Only files committed under
+  `extension/` at the given ref are packaged. Uncommitted edits and
+  untracked files (such as locally loaded profiles) are never included.
+- **Reproducible.** Entries are sorted, stored uncompressed, and stamped with
+  a fixed date. Rebuilding the same commit on any machine gives the same
+  bytes, so you can check a store package against its tag by comparing the
+  printed hashes.
+- **One manifest per browser.** The Firefox package ships
+  `manifest.firefox.json` as its `manifest.json`. The build fails if the two
+  manifests differ in anything other than `background` and
+  `browser_specific_settings`, so bump `version` in both.
+
+## Releasing
+
+Bump `version` in both manifests, commit, then push a matching tag:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+The [release workflow](.github/workflows/release.yml) runs the tests,
+checks that the tag matches the manifest version, builds both packages, and
+publishes a GitHub release with the zips and their SHA-256 hashes. Uploading
+to the Chrome Web Store and Firefox Add-ons is done by hand from those zips.
+
+## Icons
+
+Interim icon set. The 32 and 96 px sizes are downscaled from the 128 px icon.
+Keep icon source files outside `extension/`, since everything committed there
+is packaged.
+
+## Roadmap
+
+1. Link the reproducible build ([Packaging](#packaging)) from the store
+   listings.
+2. Phase 2: an `initiation` capture step type for providers whose flow needs
+   an extra handoff before the final redirect.

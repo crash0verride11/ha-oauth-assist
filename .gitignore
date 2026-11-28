@@ -9,3 +9,6 @@ examples/
 extension/profiles/*
 !extension/profiles/profile.schema.json
 dist/
+
+# Local agent instructions
+CLAUDE.md

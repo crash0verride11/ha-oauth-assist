@@ -1,59 +1,74 @@
 # OAuth Assist for HA
 
-A single, generic browser extension (Chrome/Edge + Firefox, Manifest V3) that
-captures mobile-app OAuth redirects — custom-scheme URLs like
-`com.acme.app://callback?code=…&state=…` that desktop browsers cannot follow — and hands
-the authorization code to **Home Assistant's official redirect service**.
+A browser extension for Chrome, Edge and Firefox that finishes the sign-in for
+Home Assistant integrations whose login was built for a phone app.
 
-It replaces per-vendor "OAuth helper" extensions with one auditable tool whose
-provider support comes from small, loadable **config profiles** instead of
-code changes.
+Some cloud services only accept logins that return to their mobile app. When
+you sign in from a desktop browser for Home Assistant, the last step goes to
+an app address (something like `com.acme.app://callback?code=…`) that the
+browser can't open, and the login stalls. This extension catches that last
+step and passes the sign-in code to Home Assistant through
+[My Home Assistant](https://my.home-assistant.io), which sends it on to your
+own Home Assistant instance.
 
-## Why this exists
+One extension covers any number of services. Each service is described by a
+small **provider profile**, usually published by the integration that needs
+it, so supporting a new service doesn't need a new version of the extension.
 
-Some cloud integrations (car apps, utility portals, …) register their OAuth
-`redirect_uri` as the mobile app's custom URL scheme, and the identity
-provider rejects every other reply URL. When you run the login in a desktop
-browser for Home Assistant, the flow ends on a URL the browser can't render —
-something has to intercept it and route the code back to Home Assistant. This
-extension is that something.
+## Install
 
-## Trust model (read this first)
+- **Chrome / Edge:** [Chrome Web Store](https://chromewebstore.google.com/detail/oauth-assist-for-ha/mdoleppdlojmeeogmmocmjnkemecaofh).
+  In Edge, allow extensions from other stores when prompted.
+- **Firefox:** [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/oauth-assist-for-ha/)
+  (desktop, Firefox 140 or later).
 
-- **Fixed destination.** Captured codes are only ever forwarded to
-  `https://my.home-assistant.io/redirect/oauth`. This is a constant in
-  [extension/shared.js](extension/shared.js); no profile, setting, or import
-  can change it. Profiles configure *what to watch*, never *where to send*.
-- **Empty by default.** The extension ships with no host access. Enabling a
-  provider profile triggers a browser permission prompt for that provider's
-  login site only (`optional_host_permissions` + `chrome.permissions.request`).
-- **No remote code, no analytics, no network calls of its own.** The only
-  navigation it initiates is rewriting the current tab to the Home Assistant
-  redirect URL (or a local capture page).
-- **Auto-forward is gated.** By default a code is forwarded only when the
-  OAuth `state` is a Home Assistant flow token (a JWT carrying `flow_id`).
-  Anything else lands on a local capture page for manual copy.
-- **Header changes are narrow.** A profile may change browser-identity
-  request headers (`User-Agent`, `Sec-CH-UA*`) on its own login site, and
-  nothing else: no cookies, credentials, or origin headers, and no other
-  hosts. The changes are listed on the options page before you enable it.
+## Set up
 
-## Repository layout
+1. Get the provider profile (a `.json` file) from your integration's
+   documentation or repository.
+2. Open the extension's options page (*Manage providers…* in the toolbar
+   popup) and import the file under *Import a provider profile*.
+3. Click *Enable* on the provider and accept the browser's permission prompt.
+   It asks for access to that provider's login site only.
+4. Start the integration's login from Home Assistant as usual.
 
-- [extension/](extension/) — the extension itself (load this directory
-  unpacked for development).
-- [extension/profiles/](extension/profiles/) — the
-  [profile schema](extension/profiles/profile.schema.json). Provider profiles
-  themselves are not part of this repository; they are loaded by the user.
-- [scripts/build.js](scripts/build.js) — reproducible store packages (see
-  [Packaging](#packaging)).
-- [tests/](tests/) — Node-based tests for profile validation and the
-  capture/forward logic (`node tests/test_shared.js`) and for the packager
-  (`node tests/test_build.js`).
+When the login finishes, the tab moves on to Home Assistant by itself and the
+integration continues setting up.
 
-## Provider profiles
+## If the code isn't sent automatically
 
-A profile is a small JSON file declaring what to watch for one provider:
+The extension forwards a code only when it can tell the login was started by
+Home Assistant. If it can't, it shows a page with the captured code instead,
+so you can copy it yourself. The same page shows the provider's error message
+if the login failed.
+
+If a provider keeps signing you in to the wrong account, or a login gets
+stuck, use *Clear login cookies for active providers* in the toolbar popup
+and try again. The browser asks for permission the first time you use it.
+
+## Privacy and safety
+
+- **Codes only go to Home Assistant.** A captured code is only ever sent to
+  `my.home-assistant.io/redirect/oauth`, Home Assistant's official redirect
+  service. This is built into the extension: no profile or setting can change
+  it.
+- **No access until you enable a provider.** The extension starts with no
+  access to any website. Enabling a provider grants access to that
+  provider's login site only.
+- **Nothing is collected.** No analytics and no tracking. The extension
+  doesn't contact the developer or anyone else, and stores only your
+  enabled providers and the most recent captured code, on your device.
+- **Narrow browser tweaks.** Some login sites reject desktop browsers. A
+  profile can make the browser identify itself as a phone on that login site
+  only. It can't touch cookies, passwords or any other site, and the options
+  page lists the change before you enable the provider.
+
+See the [privacy policy](PRIVACY.md) for details.
+
+## For integration developers: provider profiles
+
+A profile is a JSON file that says what the extension should watch for one
+provider:
 
 ```json
 {
@@ -71,17 +86,17 @@ A profile is a small JSON file declaring what to watch for one provider:
 }
 ```
 
-- `loginOrigins` — https match patterns for the provider's login pages;
-  enabling the profile requests a runtime host permission for these.
-- `capture[].redirectPrefixes` — URL prefixes to intercept: the mobile app's
-  custom scheme, and/or an https callback prefix. `http://` prefixes and
-  `my.home-assistant.io` itself are rejected by validation.
-- `state.rule` — `"ha-jwt"` (default): auto-forward only for Home Assistant
-  flows; `"none"`: forward whenever `code` and `state` are present.
-- `capture` is an array so future step types (e.g. an *initiation capture*
-  earlier in the flow, as some providers require) can be added without a
-  schema rewrite. v1 supports only `"redirect"`.
-- `requestHeaders` (optional) — header changes for requests to the
+- `loginOrigins`: https match patterns for the provider's login pages.
+  Enabling the profile asks the user for access to these.
+- `capture[].redirectPrefixes`: URL prefixes to intercept, such as the mobile
+  app's custom scheme and/or an https callback prefix. `http://` prefixes and
+  `my.home-assistant.io` itself are rejected.
+- `state.rule`: `"ha-jwt"` (default) forwards only when the OAuth `state` is
+  a Home Assistant flow token. `"none"` forwards whenever `code` and `state`
+  are present.
+- `capture` is a list so that more step types can be added later. Schema v1
+  supports only `"redirect"`.
+- `requestHeaders` (optional): header changes for requests to the
   `loginOrigins` hosts, for identity providers that reject desktop browsers:
 
   ```json
@@ -94,104 +109,27 @@ A profile is a small JSON file declaring what to watch for one provider:
   ]
   ```
 
-  The values live in the profile, so a provider change needs only a profile
-  update, not a new extension release. Only `User-Agent` and
-  `Sec-CH-UA` / `Sec-CH-UA-*` may be touched, with `set` or `remove`. This
-  changes request headers only; page JavaScript still sees the real
-  `navigator.userAgent`.
+  Only `User-Agent` and `Sec-CH-UA` / `Sec-CH-UA-*` may be changed, with
+  `set` or `remove`. Because the values live in the profile, a provider
+  change needs only a profile update. This changes request headers only;
+  page JavaScript still sees the real `navigator.userAgent`.
 
-Providers are added by importing a profile JSON on the options page — no code
-changes. A packaged build may additionally ship presets via
-`profiles/index.json`; the extension works fine without any.
+The full format is in the
+[profile schema](extension/profiles/profile.schema.json). Publish your
+profile alongside your integration and link it from your setup instructions.
 
-## Install
+## Verifying a store build
 
-- **Chrome / Edge:** [Chrome Web Store](https://chromewebstore.google.com/detail/oauth-assist-for-ha/mdoleppdlojmeeogmmocmjnkemecaofh).
-  In Edge, allow extensions from other stores when prompted.
-- **Firefox:** [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/oauth-assist-for-ha/)
-  (desktop, Firefox 140 or later).
+Store packages are built reproducibly from the tagged source. Each
+[GitHub release](https://github.com/crash0verride11/ha-oauth-assist/releases)
+lists the SHA-256 of its zips, and rebuilding the tag gives the same bytes.
+See [CONTRIBUTING.md](CONTRIBUTING.md#packaging) for how.
 
-Then import the provider profile published with your integration on the
-extension's options page, click *Enable*, accept the site-permission prompt,
-and start the integration's login from Home Assistant as usual.
+## Contributing
 
-## Install (development)
+Development setup, tests, packaging and releases are covered in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
-1. `chrome://extensions` → enable Developer mode → *Load unpacked* → select
-   [extension/](extension/). For Firefox, first swap in the Firefox manifest
-   (Chrome MV3 requires `background.service_worker`, Firefox MV3 requires
-   `background.scripts`, and each rejects the other's key): copy the
-   `extension/` folder, replace its `manifest.json` with
-   [manifest.firefox.json](extension/manifest.firefox.json), then
-   `about:debugging` → *Load Temporary Add-on*.
-2. Open the extension's options page, enable a provider, and accept the
-   site-permission prompt.
-3. Start the integration's login from Home Assistant as usual.
+## License
 
-## Packaging
-
-```sh
-node scripts/build.js [git-ref]   # default: HEAD
-```
-
-This writes `dist/oauth-assist-for-ha-<version>-chrome.zip` and
-`-firefox.zip` and prints their SHA-256 hashes. You need Node and git, and
-nothing else.
-
-- **Built from git, not the working directory.** Only files committed under
-  `extension/` at the given ref are packaged. Uncommitted edits and
-  untracked files (such as locally loaded profiles) are never included.
-- **Reproducible.** Entries are sorted, stored uncompressed, and stamped with
-  a fixed date. Rebuilding the same commit on any machine gives the same
-  bytes, so you can check a store package against its tag by comparing the
-  printed hashes.
-- **One manifest per browser.** The Firefox package ships
-  `manifest.firefox.json` as its `manifest.json`. The build fails if the two
-  manifests differ in anything other than `background` and
-  `browser_specific_settings`, so bump `version` in both.
-
-### Releasing
-
-Bump `version` in both manifests, commit, then push a matching tag:
-
-```sh
-git tag v0.1.0 && git push origin v0.1.0
-```
-
-The [release workflow](.github/workflows/release.yml) runs the tests,
-checks that the tag matches the manifest version, builds both packages, and
-publishes a GitHub release with the zips and their SHA-256 hashes. Uploading
-to the Chrome Web Store and Firefox AMO is done by hand from those zips.
-
-## How it works
-
-The background worker listens to `webNavigation.onBeforeNavigate` /
-`onErrorOccurred` (custom schemes surface in one or the other depending on
-browser) and `tabs.onUpdated` (for IdPs that reach the callback via
-`history.pushState`). A navigation matching an enabled profile's redirect
-prefix is parsed for `code` and `state`; Home Assistant flows are rewritten to
-the pinned redirect service, everything else goes to the local capture page.
-Captured values pass through `chrome.storage`, never through page URLs.
-
-Profiles with `requestHeaders` become `declarativeNetRequest` dynamic rules,
-rebuilt whenever the enabled profiles change. The extension uses
-`declarativeNetRequestWithHostAccess`, so a rule has no effect on any host
-whose permission you haven't granted.
-
-Enabling a profile stores a copy of it. On extension update, copies of bundled
-presets are refreshed from the packaged versions. If a new version needs a
-login site you haven't granted, it is switched off until you enable it again.
-Re-importing an imported profile replaces it and switches it off, so enabling
-it asks for consent to the new version.
-
-## Icons
-
-Interim icon set. The 32 and 96 px sizes are downscaled from the 128 px icon.
-A redesigned set may replace it in a later release.
-
-## Roadmap
-
-1. Link the reproducible build ([Packaging](#packaging)) from the store
-   listings.
-2. Phase 2: an `initiation` capture step type for providers whose flow needs
-   an extra handoff before the final redirect.
+See [LICENSE](LICENSE).
