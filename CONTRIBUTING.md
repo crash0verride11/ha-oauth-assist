@@ -106,3 +106,5 @@ is packaged.
    listings.
 2. Phase 2: an `initiation` capture step type for providers whose flow needs
    an extra handoff before the final redirect.
+3. Clear login cookies per provider. The popup's button currently clears
+   them for every active provider, even when only one login is stuck.
