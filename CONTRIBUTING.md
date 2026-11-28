@@ -99,9 +99,9 @@ to the Chrome Web Store and Firefox Add-ons is done by hand from those zips.
 
 ## Icons
 
-Interim icon set. The 32 and 96 px sizes are downscaled from the 128 px icon.
-Keep icon source files outside `extension/`, since everything committed there
-is packaged.
+Icon source files live in `design/`, which is not committed. Keep them
+outside `extension/`, since everything committed there is packaged. The
+manifests reference 16, 32, 48, 96 and 128 px PNGs in `extension/icons/`.
 
 ## Roadmap
 
