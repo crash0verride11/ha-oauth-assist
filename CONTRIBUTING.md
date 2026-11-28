@@ -36,6 +36,18 @@ node tests/test_build.js    # the packager
 `test_shared.js` also validates any local profiles in `extension/profiles/`,
 so a stale local profile can fail the suite.
 
+[CI](.github/workflows/ci.yml) runs on every pushed commit and pull request:
+the tests above, a JavaScript syntax check, JSON parsing of the manifests
+and schema, a package build, and `web-ext lint` (Mozilla's add-on linter,
+the same checks Firefox Add-ons runs on upload) against the built Firefox
+package. To run the linter locally:
+
+```sh
+node scripts/build.js
+mkdir -p /tmp/oaa-lint && unzip -oq dist/*-firefox.zip -d /tmp/oaa-lint
+npx web-ext lint --source-dir /tmp/oaa-lint
+```
+
 ## How it works
 
 The background worker listens to `webNavigation.onBeforeNavigate` /
@@ -92,8 +104,8 @@ Bump `version` in both manifests, commit, then push a matching tag:
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-The [release workflow](.github/workflows/release.yml) runs the tests,
-checks that the tag matches the manifest version, builds both packages, and
+The [release workflow](.github/workflows/release.yml) runs CI (tests and
+lint), checks that the tag matches the manifest version, builds both packages, and
 publishes a GitHub release with the zips and their SHA-256 hashes. Uploading
 to the Chrome Web Store and Firefox Add-ons is done by hand from those zips.
 

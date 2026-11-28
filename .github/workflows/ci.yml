@@ -1,0 +1,73 @@
+# Tests and lint for every pushed commit and every pull request. The release
+# workflow calls this too, so a tag can't publish anything that fails here.
+
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # A pull request from a branch in this repository was already checked by
+    # its push event; only run pull_request for forks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Test
+        run: |
+          node tests/test_shared.js
+          node tests/test_build.js
+
+  lint:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: JavaScript syntax
+        run: |
+          for f in extension/*.js scripts/*.js tests/*.js; do
+            node --check "$f" || exit 1
+          done
+
+      - name: JSON files parse
+        run: |
+          for f in extension/manifest.json extension/manifest.firefox.json extension/profiles/profile.schema.json; do
+            node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$f" \
+              || { echo "::error file=$f::Invalid JSON"; exit 1; }
+          done
+
+      # build.js fails if the two manifests drift apart, if the description is
+      # over the Chrome Web Store's 132-character limit, or if the Firefox
+      # background scripts are out of order.
+      - name: Build store packages
+        run: node scripts/build.js HEAD
+
+      # Mozilla's add-on linter, the same checks AMO runs on upload. Linted
+      # against the built Firefox package, so it sees exactly what ships.
+      - name: web-ext lint (Firefox package)
+        run: |
+          mkdir -p lint/firefox
+          unzip -q dist/*-firefox.zip -d lint/firefox
+          npx --yes web-ext@8 lint --source-dir lint/firefox --output text
