@@ -43,8 +43,9 @@ so you can copy it yourself. The same page shows the provider's error message
 if the login failed.
 
 If a provider keeps signing you in to the wrong account, or a login gets
-stuck, use *Clear login cookies for active providers* in the toolbar popup
-and try again. The browser asks for permission the first time you use it.
+stuck, click *Clear cookies* next to that provider in the toolbar popup and
+try again. This signs you out of that provider's login site only. The browser
+asks for permission the first time you use it.
 
 ## Privacy and safety
 

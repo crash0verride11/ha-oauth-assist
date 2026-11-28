@@ -117,6 +117,12 @@ t("header op extra fields dropped", smuggled.ok && !("extra" in smuggled.profile
 t("host from exact origin", A.loginOriginHost("https://login.acme-app.com/*") === "login.acme-app.com");
 t("host from wildcard origin", A.loginOriginHost("https://*.acme-idp.com/*") === "acme-idp.com");
 t("host lowercased", A.loginOriginHost("https://Login.Acme-App.com/path/*") === "login.acme-app.com");
+t("cookie domains deduped",
+  JSON.stringify(A.profileCookieDomains({ loginOrigins: [
+    "https://login.acme-app.com/*", "https://login.acme-app.com/oauth/*", "https://*.acme-idp.com/*",
+  ] })) === JSON.stringify(["login.acme-app.com", "acme-idp.com"]));
+t("cookie domains skip all-hosts",
+  A.profileCookieDomains({ loginOrigins: ["https://*/*"] }).length === 0);
 
 const rules = A.buildHeaderRules([
   A.validateProfile(acme).profile, // no requestHeaders -> no rule
