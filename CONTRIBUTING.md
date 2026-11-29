@@ -98,14 +98,19 @@ This writes `dist/oauth-assist-for-ha-<version>-chrome.zip` and
 
 ## Releasing
 
-Bump `version` in both manifests, commit, then push a matching tag:
+Bump `version` in both manifests, commit to `main`, then tag that commit
+and push the tag:
 
 ```sh
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
+Release tags are protected: once pushed, a `v*` tag can't be moved or
+deleted. Tag only a commit that is already on `main`.
+
 The [release workflow](.github/workflows/release.yml) runs CI (tests and
-lint), checks that the tag matches the manifest version, builds both packages, and
+lint), checks that the tagged commit is on `main` and that the tag matches
+the manifest version, builds both packages, and
 publishes a GitHub release with the zips and their SHA-256 hashes. Uploading
 to the Chrome Web Store and Firefox Add-ons is done by hand from those zips.
 
