@@ -64,10 +64,8 @@ jobs:
       - name: Build store packages
         run: node scripts/build.js HEAD
 
-      # Mozilla's add-on linter, the same checks AMO runs on upload. Linted
-      # against the built Firefox package, so it sees exactly what ships.
-      - name: web-ext lint (Firefox package)
-        run: |
-          mkdir -p lint/firefox
-          unzip -q dist/*-firefox.zip -d lint/firefox
-          npx --yes web-ext@8 lint --source-dir lint/firefox --output text
+      # Mozilla's add-on linter, the same checks AMO runs on upload. Run
+      # unpinned so it tracks the version AMO uses (web-ext bundles an older
+      # copy), against the built Firefox package so it sees exactly what ships.
+      - name: addons-linter (Firefox package)
+        run: npx --yes addons-linter@latest --output text dist/*-firefox.zip
