@@ -35,6 +35,18 @@ it, so supporting a new service doesn't need a new version of the extension.
 When the login finishes, the tab moves on to Home Assistant by itself and the
 integration continues setting up.
 
+### Updating a provider profile
+
+To install a newer version of a profile, import the new file the same way.
+It replaces the existing provider with the same id, and the options page
+says *Updated* instead of *Imported*. The provider is switched off during the
+update, so click *Enable* again and accept the permission prompt. The new
+version may need access to different sites or make different changes, so the
+extension asks again.
+
+Providers built into the extension update with the extension itself and
+can't be replaced by importing a file.
+
 ## If the code isn't sent automatically
 
 The extension forwards a code only when it can tell the login was started by
@@ -87,6 +99,9 @@ provider:
 }
 ```
 
+- `id`: a stable identifier for the profile. Keep it the same across
+  versions. Importing a file whose `id` is already installed replaces that
+  profile. A changed `id` installs a second profile next to the old one.
 - `loginOrigins`: https match patterns for the provider's login pages.
   Enabling the profile asks the user for access to these.
 - `capture[].redirectPrefixes`: URL prefixes to intercept, such as the mobile
