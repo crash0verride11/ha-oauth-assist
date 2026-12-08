@@ -69,10 +69,21 @@ function syncHeaderRules() {
       // with no rules installed); calling .map on it threw and left Safari
       // without header rules at all.
       const existing = (await chrome.declarativeNetRequest.getDynamicRules()) || [];
-      await chrome.declarativeNetRequest.updateDynamicRules({
-        removeRuleIds: existing.map((r) => r.id),
-        addRules: buildHeaderRules(enabled),
-      });
+      const removeRuleIds = existing.map((r) => r.id);
+      try {
+        await chrome.declarativeNetRequest.updateDynamicRules({
+          removeRuleIds,
+          addRules: buildHeaderRules(enabled),
+        });
+      } catch (e) {
+        // Safari rejects Sec-CH-UA* header names and with them the whole
+        // update. It never sends client hints, so retry without them; a
+        // rejected update changes nothing, so the old rules are still there.
+        await chrome.declarativeNetRequest.updateDynamicRules({
+          removeRuleIds,
+          addRules: buildHeaderRules(enabled, { clientHints: false }),
+        });
+      }
     } catch (e) {
       console.error("Could not update request-header rules:", e);
     }
