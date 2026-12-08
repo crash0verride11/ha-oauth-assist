@@ -1,0 +1,16 @@
+// Shared build settings for every target. Tracked: keep it free of anything
+// personal. Your signing team and bundle id prefix go in Local.xcconfig
+// (gitignored), included at the end so it overrides these defaults.
+//
+// Never pick a team in Xcode's Signing & Capabilities tab: Xcode writes it
+// into project.xcproj, and the pre-commit hook will reject the commit.
+
+// Reverse-DNS prefix for the app and extension bundle ids. Bundle ids are
+// globally unique across Apple developer teams, so a signed build needs your
+// own prefix (e.g. io.github.<you>), set in Local.xcconfig.
+BUNDLE_ID_PREFIX = com.example
+
+// Empty here on purpose. Set it in Local.xcconfig.
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

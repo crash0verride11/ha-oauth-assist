@@ -12,6 +12,7 @@ need Node and git, and nothing else.
   themselves are not part of this repository; users import them.
 - [scripts/build.js](scripts/build.js): reproducible store packages (see
   [Packaging](#packaging)).
+- [safari/](safari/): Xcode wrapper for Safari (see [Safari](#safari-work-in-progress)).
 - [tests/](tests/): Node-based tests.
 
 ## Running it locally
@@ -25,6 +26,26 @@ need Node and git, and nothing else.
    `about:debugging` → *Load Temporary Add-on*.
 3. Import a profile on the options page, enable it, and start the
    integration's login from Home Assistant.
+
+### Safari (work in progress)
+
+[safari/](safari/) is an Xcode project (Xcode 27+) that wraps
+[extension/](extension/) by reference, so there is one copy of the
+extension code. It is a local, manual build; there is no Safari release yet.
+
+1. Copy `safari/Local.xcconfig.example` to `safari/Local.xcconfig` and set
+   your `DEVELOPMENT_TEAM` and `BUNDLE_ID_PREFIX`. The file is gitignored;
+   [safari/Base.xcconfig](safari/Base.xcconfig) includes it for every target.
+   Don't pick a team under *Signing & Capabilities*: Xcode writes it into
+   the project file and the pre-commit hook rejects the commit.
+2. Open `safari/OAuth Assist for HA.xcodeproj` and run the macOS (or iOS)
+   scheme, or `xcodebuild -project "safari/OAuth Assist for HA.xcodeproj"
+   -scheme "OAuth Assist for HA (macOS)" -derivedDataPath /tmp/oaa build`.
+3. Safari → Settings → Extensions → enable *OAuth Assist for HA*. Safari
+   disables it again whenever the native bundle changes.
+
+Local profiles in `extension/profiles/` (including `index.json`) are bundled
+into the build as presets.
 
 ## Tests
 
