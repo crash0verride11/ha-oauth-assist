@@ -1,0 +1,115 @@
+// Handles OAuth redirects that Safari hands to the app.
+//
+// Safari aborts navigations to custom URL schemes before the extension sees
+// them, so the app claims the profiles' custom schemes (registered at build
+// time by scripts/safari-schemes.js) and Safari opens the app with the URL.
+//
+// The decision is NOT reimplemented here. extension/shared.js is bundled into
+// the app and run in a hidden WKWebView (which, unlike a bare JSContext, has
+// URL and atob): validateProfile, profileWatchEntries and resolveRedirect are
+// the exact code the extension runs, and the forward URL is built from
+// HA_FORWARD_URL there.
+
+import WebKit
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import Cocoa
+#endif
+
+@MainActor
+final class RedirectHandler {
+    static let shared = RedirectHandler()
+
+    /// Presents the extension's capture page for a non-Home Assistant capture.
+    var presentCapture: ((CaptureViewController) -> Void)?
+
+    private var resolverView: WKWebView?
+    private var lastHandled: (url: URL, at: Date)?
+
+    func handle(_ url: URL) {
+        // Safari can deliver the same URL more than once (e.g. a retried navigation).
+        if let last = lastHandled, last.url == url, Date().timeIntervalSince(last.at) < 5 { return }
+        lastHandled = (url, Date())
+
+        Task {
+            do {
+                guard let result = try await resolve(url) else { return }
+                act(on: result)
+            } catch {
+                NSLog("OAuth Assist: could not resolve redirect: %@", String(describing: error))
+            }
+        }
+    }
+
+    // MARK: - Resolution via shared.js
+
+    private func resolve(_ url: URL) async throws -> [String: Any]? {
+        guard let sharedURL = Bundle.main.url(forResource: "shared", withExtension: "js") else {
+            throw HandlerError.missingResource("shared.js")
+        }
+        let shared = try String(contentsOf: sharedURL, encoding: .utf8)
+
+        let webView = resolverView ?? WKWebView(frame: .zero)
+        resolverView = webView
+
+        // shared.js's declarations become locals of this async function body.
+        let body = shared + """
+
+        const watch = [];
+        for (const raw of profiles) {
+          const v = validateProfile(raw);
+          if (v.ok) watch.push(...profileWatchEntries(v.profile));
+        }
+        const result = resolveRedirect(url, watch);
+        return result ? { ...result, forwardBase: HA_FORWARD_URL } : null;
+        """
+        let value = try await webView.callAsyncJavaScript(
+            body,
+            arguments: ["url": url.absoluteString, "profiles": bundledProfiles()],
+            contentWorld: .defaultClient
+        )
+        return value as? [String: Any]
+    }
+
+    /// The same profiles the build registered schemes for.
+    private func bundledProfiles() -> [Any] {
+        guard let dir = Bundle.main.resourceURL?.appendingPathComponent("profiles"),
+              let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+        else { return [] }
+        return files
+            .filter { $0.pathExtension == "json" && !["profile.schema.json", "index.json"].contains($0.lastPathComponent) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .compactMap { try? JSONSerialization.jsonObject(with: Data(contentsOf: $0)) }
+    }
+
+    // MARK: - Acting on the result
+
+    private func act(on result: [String: Any]) {
+        switch result["action"] as? String {
+        case "forward":
+            // Belt and braces: only ever open the pinned forward URL.
+            guard let base = result["forwardBase"] as? String,
+                  let target = result["url"] as? String,
+                  target.hasPrefix(base + "?"),
+                  let url = URL(string: target)
+            else { return }
+            #if os(iOS)
+            UIApplication.shared.open(url)
+            #elseif os(macOS)
+            NSWorkspace.shared.open(url)
+            #endif
+        case "capture":
+            var capture = result["capture"] as? [String: Any] ?? [:]
+            capture["profileId"] = result["profileId"]
+            capture["time"] = Date().timeIntervalSince1970 * 1000
+            presentCapture?(CaptureViewController(capture: capture))
+        default:
+            break
+        }
+    }
+
+    enum HandlerError: Error {
+        case missingResource(String)
+    }
+}

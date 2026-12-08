@@ -155,6 +155,38 @@ const payloadWithUrlChars = { flow_id: "a", pad: "ÿþ???>>>" };
 const jwt2 = `x.${b64url(payloadWithUrlChars)}.y`;
 t("base64url payload accepted", A.isHomeAssistantFlow(jwt2));
 
+// --- resolveRedirect / watch entries / custom schemes (shared with the Safari app) ---
+{
+  const v = A.validateProfile(acme).profile;
+  const watch = A.profileWatchEntries(v);
+  t("watch entries per prefix", watch.length === 2 && watch.every((w) => w.profileId === "acme-app" && w.stateRule === "ha-jwt"));
+  t("custom schemes skip https", JSON.stringify(A.profileCustomSchemes(v)) === '["com.acme.app"]');
+  const multi = { ...acme, capture: [{ type: "redirect", redirectPrefixes: ["Com.Acme.App://a", "com.acme.app://b", "acme2://x"] }] };
+  t("custom schemes lower-cased and de-duplicated",
+    JSON.stringify(A.profileCustomSchemes(A.validateProfile(multi).profile)) === '["com.acme.app","acme2"]');
+  const httpsOnly = { ...acme, capture: [{ type: "redirect", redirectPrefixes: ["https://login.acme-app.com/ios/"] }] };
+  t("https-only profile needs no scheme", A.profileCustomSchemes(A.validateProfile(httpsOnly).profile).length === 0);
+
+  const r = (url, w = watch) => A.resolveRedirect(url, w);
+  const fwd = r(`com.acme.app://callback?code=C1&state=${haState}`);
+  t("resolve: HA flow forwards", fwd.action === "forward" && fwd.ok && fwd.profileId === "acme-app");
+  const fu = new URL(fwd.url);
+  t("resolve: forward url pinned", fu.origin + fu.pathname === A.HA_FORWARD_URL);
+  t("resolve: forward carries code+state", fu.searchParams.get("code") === "C1" && fu.searchParams.get("state") === haState);
+  const ferr = r(`com.acme.app://callback?error=access_denied&error_description=No&state=${haState}`);
+  const feu = new URL(ferr.url);
+  t("resolve: HA error forwards", ferr.action === "forward" && !ferr.ok &&
+    feu.searchParams.get("error") === "access_denied" && feu.searchParams.get("error_description") === "No" && !feu.searchParams.has("code"));
+  const cap = r(`com.acme.app://callback?code=C2&state=${nonHaState}`);
+  t("resolve: non-HA captures", cap.action === "capture" && cap.ok && cap.capture.code === "C2" && cap.capture.state === nonHaState);
+  t("resolve: capture has no url", !("url" in cap));
+  t("resolve: unwatched url ignored", r(`acme2://callback?code=X&state=${haState}`) === null);
+  t("resolve: bare callback ignored", r("com.acme.app://callback") === null && r(`com.acme.app://callback?state=${haState}`) === null);
+  const none = [{ profileId: "p", stateRule: "none", prefix: "com.acme.app://" }];
+  t("resolve: rule none forwards any state", r("com.acme.app://cb?code=X&state=anything", none).action === "forward");
+  t("resolve: rule none without state captures", r("com.acme.app://cb?code=X", none).action === "capture");
+}
+
 // --- background matching flow (simulate) ---
 const store = {
   "acme-app": { enabled: true, profile: A.validateProfile(acme).profile },

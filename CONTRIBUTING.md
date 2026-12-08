@@ -47,6 +47,26 @@ extension code. It is a local, manual build; there is no Safari release yet.
 Local profiles in `extension/profiles/` (including `index.json`) are bundled
 into the build as presets.
 
+**Custom-scheme redirects go through the app, not the extension.** Safari
+aborts a navigation to a scheme no app has claimed ("the address is
+invalid") before any extension event fires. So the app targets' *Register
+Redirect URL Schemes* phase runs
+[scripts/safari-schemes.js](scripts/safari-schemes.js), which validates the
+local profiles and writes a generated `Info.plist` (the tracked one plus
+`CFBundleURLTypes` for every non-https redirect prefix). Safari then hands
+those URLs to the app, which runs the bundled `shared.js` (`resolveRedirect`,
+the same code the extension uses) in a hidden web view. A Home Assistant flow
+opens the pinned forward URL; anything else shows the extension's
+`capture.html` in an app window. https callbacks are not registered and still
+go through the extension. Notes:
+
+- The build needs `node`. Rebuild after adding or changing a profile.
+- Every valid local profile is registered. The options page's enable switch
+  doesn't affect which schemes the app claims.
+- If another installed app claims the same scheme (on iOS, the provider's own
+  app), the OS chooses which one opens. Uninstall the provider's app, or test
+  on a device without it.
+
 ## Tests
 
 ```sh

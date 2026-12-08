@@ -258,6 +258,89 @@ function profileRedirectPrefixes(profile) {
     .flatMap((s) => s.redirectPrefixes);
 }
 
+/** Watch-list entries ({ profileId, stateRule, prefix }) of a validated profile. */
+function profileWatchEntries(profile) {
+  return profileRedirectPrefixes(profile).map((prefix) => ({
+    profileId: profile.id,
+    stateRule: profile.state.rule,
+    prefix,
+  }));
+}
+
+/**
+ * Lower-cased custom URL schemes (anything but https) a validated profile
+ * redirects to. Safari aborts navigations to a scheme no app has claimed
+ * before an extension sees them, so the Safari app registers these;
+ * https callbacks still reach the extension.
+ */
+function profileCustomSchemes(profile) {
+  const schemes = new Set();
+  for (const prefix of profileRedirectPrefixes(profile)) {
+    const scheme = prefix.slice(0, prefix.indexOf(":")).toLowerCase();
+    if (scheme !== "https") schemes.add(scheme);
+  }
+  return [...schemes];
+}
+
+/**
+ * Decides what to do with a navigation URL, given the watch list. Pure: the
+ * extension and the Safari app both act on its result.
+ *
+ * Returns null when the URL matches no watched prefix or isn't an OAuth
+ * response (neither `code` nor `error`). Otherwise either
+ *   { action: "forward", profileId, ok, url }  -- url is on HA_FORWARD_URL
+ *   { action: "capture", profileId, ok, capture: { code, state, error, errorDescription } }
+ */
+function resolveRedirect(url, watchList) {
+  const match = watchList.find((w) => url.startsWith(w.prefix));
+  if (!match) return null;
+
+  let q;
+  try {
+    q = new URL(url).searchParams;
+  } catch (e) {
+    return null;
+  }
+  const code = q.get("code");
+  const state = q.get("state");
+  const error = q.get("error");
+  const errorDescription = q.get("error_description");
+
+  // A completed OAuth authorization response always carries either a `code`
+  // (success) or an `error` (failure) query parameter. Without one, matching the
+  // prefix is not enough to call this a callback: it's the user reaching the
+  // redirect URI some other way, e.g. to start a manual/CLI login.
+  if (!code && !error) return null;
+
+  // Auto-forward to Home Assistant when this is an HA-initiated flow. Failures
+  // are forwarded too, so HA's flow aborts now instead of timing out.
+  const haFlow =
+    match.stateRule === "ha-jwt" ? isHomeAssistantFlow(state) : Boolean(state);
+  if (haFlow) {
+    const haUrl = new URL(HA_FORWARD_URL);
+    if (code) {
+      haUrl.searchParams.set("code", code);
+    } else {
+      haUrl.searchParams.set("error", error);
+      if (errorDescription) haUrl.searchParams.set("error_description", errorDescription);
+    }
+    haUrl.searchParams.set("state", state);
+    return { action: "forward", profileId: match.profileId, ok: Boolean(code), url: haUrl.toString() };
+  }
+
+  return {
+    action: "capture",
+    profileId: match.profileId,
+    ok: Boolean(code),
+    capture: {
+      code: code || "",
+      state: state || "",
+      error: error || "",
+      errorDescription: errorDescription || "",
+    },
+  };
+}
+
 /**
  * Host of a validated login-origin pattern, for declarativeNetRequest's
  * requestDomains (which already matches subdomains):
@@ -352,6 +435,9 @@ if (typeof globalThis !== "undefined") {
     isValidRedirectPrefix,
     validateProfile,
     profileRedirectPrefixes,
+    profileWatchEntries,
+    profileCustomSchemes,
+    resolveRedirect,
     loginOriginHost,
     profileCookieDomains,
     buildHeaderRules,
