@@ -1,0 +1,15 @@
+#!/bin/sh
+# Blocks commits containing personal or machine-specific data (Xcode user
+# state, signing team IDs, name headers). See scripts/check-private.js.
+# Enable once per clone:  git config core.hooksPath .githooks
+
+# GUI git clients often run hooks with a minimal PATH.
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-commit: node not found, so the private-data check could not run. Commit blocked." >&2
+  echo "Commit from a shell where node is on PATH." >&2
+  exit 1
+fi
+
+exec node "$(git rev-parse --show-toplevel)/scripts/check-private.js"

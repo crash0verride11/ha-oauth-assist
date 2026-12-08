@@ -36,6 +36,29 @@ node tests/test_build.js    # the packager
 `test_shared.js` also validates any local profiles in `extension/profiles/`,
 so a stale local profile can fail the suite.
 
+## Keeping personal data out of commits
+
+Xcode quietly writes personal data into project files: your macOS username
+(`xcuserdata/`), your full name (`// Created by …` file headers), and your
+signing team ID (`project.pbxproj`, as soon as a team is picked under
+*Signing & Capabilities*). Enable the pre-commit hook once per clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+It runs [scripts/check-private.js](scripts/check-private.js) on the staged
+version of each file and blocks the commit if it finds any of these, a
+specific signing certificate or provisioning profile, a `/Users/<name>/`
+path, invisible zero-width or bidi-control characters, or (in Xcode files)
+your own username or full name. `test_build.js` runs the same rules over
+every tracked file, so CI catches anything committed without the hook, but
+by then it has already been pushed. The hook is the real protection.
+
+Put your signing team in the gitignored `safari/Local.xcconfig`
+(`DEVELOPMENT_TEAM = …`), not in Xcode's Signing UI. Xcode's built-in
+source control may not run git hooks, so commit from a terminal.
+
 [CI](.github/workflows/ci.yml) runs on every pushed commit and pull request:
 the tests above, a JavaScript syntax check, JSON parsing of the manifests
 and schema, a package build, and `web-ext lint` (Mozilla's add-on linter,
