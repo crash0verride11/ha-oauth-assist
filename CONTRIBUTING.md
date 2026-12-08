@@ -186,7 +186,12 @@ node scripts/build.js [git-ref]   # default: HEAD
 ```
 
 This writes `dist/oauth-assist-for-ha-<version>-chrome.zip` and
-`-firefox.zip` and prints their SHA-256 hashes.
+`-firefox.zip`, plus `dist/oauth-assist-for-ha-safari.zip`, and prints
+their SHA-256 hashes. The Safari zip is the source a user needs to build the
+Safari app (`extension/`, `safari/`, `scripts/safari-schemes.js`, and the
+README, license and privacy policy) in one top-level folder. Its name has no
+version because the README links to
+`releases/latest/download/oauth-assist-for-ha-safari.zip`.
 
 - **Built from git, not the working directory.** Only files committed under
   `extension/` at the given ref are packaged. Uncommitted edits and

@@ -1,5 +1,7 @@
-# Builds the store packages for a version tag and publishes them as a GitHub
-# release. Store uploads (Chrome Web Store, AMO) stay manual.
+# Builds the store packages and the Safari source package for a version tag
+# and publishes them as a GitHub release. Store uploads (Chrome Web Store,
+# AMO) stay manual. The README links to
+# releases/latest/download/oauth-assist-for-ha-safari.zip, so keep that name.
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
@@ -61,7 +63,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
-            echo "Store packages built from \`${GITHUB_SHA}\`."
+            echo "Store packages and the Safari source package built from \`${GITHUB_SHA}\`."
             echo
             echo '```'
             sha256sum dist/*.zip
