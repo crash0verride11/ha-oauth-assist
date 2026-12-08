@@ -25,12 +25,21 @@ final class RedirectHandler {
     var presentCapture: ((CaptureViewController) -> Void)?
 
     private var resolverView: WKWebView?
-    private var lastHandled: (url: URL, at: Date)?
+    /// The last redirect URL, kept for duplicate suppression only. It carries
+    /// the authorization code, so it is dropped after the window below rather
+    /// than kept until the next redirect (PRIVACY.md: a captured code stays in
+    /// memory only while its capture window is open).
+    private var lastHandled: URL?
+    private static let duplicateWindowNanoseconds: UInt64 = 5_000_000_000
 
     func handle(_ url: URL) {
         // Safari can deliver the same URL more than once (e.g. a retried navigation).
-        if let last = lastHandled, last.url == url, Date().timeIntervalSince(last.at) < 5 { return }
-        lastHandled = (url, Date())
+        if lastHandled == url { return }
+        lastHandled = url
+        Task {
+            try? await Task.sleep(nanoseconds: Self.duplicateWindowNanoseconds)
+            if lastHandled == url { lastHandled = nil }
+        }
 
         Task {
             do {
@@ -115,6 +124,16 @@ final class RedirectHandler {
         }
     }
 
+    #if os(macOS)
+    /// True for any build of this app: its bundle id is
+    /// `<BUNDLE_ID_PREFIX>.oauth-assist` (see Base.xcconfig).
+    private static func isOAuthAssistBuild(_ appURL: URL) -> Bool {
+        if appURL.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL { return true }
+        let id = Bundle(url: appURL)?.bundleIdentifier ?? ""
+        return id == Bundle.main.bundleIdentifier || id.hasSuffix(".oauth-assist")
+    }
+    #endif
+
     /// Host of shared.js's HA_FORWARD_URL, pinned here as a second check.
     private static let forwardHost = "my.home-assistant.io"
 
@@ -122,11 +141,15 @@ final class RedirectHandler {
     /// URL on a claimed scheme that no profile matches belongs to some other
     /// app (e.g. a shared scheme like `msauth`), so hand it on rather than
     /// swallowing it.
+    ///
+    /// Other builds of this app claim the same schemes (Xcode's build, older
+    /// builds, other bundle-id prefixes) and would only hand the URL back, so
+    /// every app whose bundle id ends in `.oauth-assist` is skipped, not just
+    /// this copy.
     private func passOn(_ url: URL) {
         #if os(macOS)
-        let me = Bundle.main.bundleURL.standardizedFileURL
         let other = NSWorkspace.shared.urlsForApplications(toOpen: url)
-            .first { $0.standardizedFileURL != me }
+            .first { !Self.isOAuthAssistBuild($0) }
         if let other {
             NSWorkspace.shared.open([url], withApplicationAt: other, configuration: NSWorkspace.OpenConfiguration())
             return
