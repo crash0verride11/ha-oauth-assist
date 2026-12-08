@@ -369,10 +369,19 @@ function profileCookieDomains(profile) {
  * login hosts. Used with declarativeNetRequestWithHostAccess, so a rule is
  * inert on any host whose permission the user has not granted.
  */
-function buildHeaderRules(profiles) {
+/**
+ * declarativeNetRequest rules for the profiles' requestHeaders. With
+ * clientHints: false, Sec-CH-UA* operations are left out: Safari rejects a
+ * rule that names them ("The header `Sec-CH-UA` is not recognized"), which
+ * would also drop the rule's User-Agent change. Safari never sends client
+ * hints, so nothing is lost there.
+ */
+function buildHeaderRules(profiles, { clientHints = true } = {}) {
   const rules = [];
   for (const profile of profiles) {
-    const ops = profile.requestHeaders || [];
+    const ops = (profile.requestHeaders || []).filter(
+      (op) => clientHints || !/^sec-ch-ua/i.test(op.header),
+    );
     if (!ops.length) continue;
     const hosts = [...new Set(profile.loginOrigins.map(loginOriginHost))];
     if (hosts.includes("*")) continue; // "https://*/*" is not a login site

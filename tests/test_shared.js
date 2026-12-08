@@ -138,6 +138,13 @@ t("rule sets UA", rules[0].action.requestHeaders[0].value === MOBILE_UA);
 t("all-hosts origin gets no rule", !rules.some((r) => r.condition.requestDomains.includes("*")));
 const twoRules = A.buildHeaderRules([rMobile.profile, { ...rMobile.profile, id: "acme-2" }]);
 t("rule ids unique", twoRules.length === 2 && twoRules[0].id !== twoRules[1].id);
+const noCh = A.buildHeaderRules([rMobile.profile], { clientHints: false });
+t("clientHints:false keeps User-Agent only",
+  noCh.length === 1 && noCh[0].action.requestHeaders.length === 1 && noCh[0].action.requestHeaders[0].header === "User-Agent");
+const chOnly = A.validateProfile({ ...acme, id: "acme-ch", requestHeaders: [{ header: "Sec-CH-UA", operation: "remove" }] }).profile;
+const mixed = A.buildHeaderRules([chOnly, rMobile.profile], { clientHints: false });
+t("clientHints:false skips client-hint-only profiles", mixed.length === 1 && mixed[0].id === 1);
+t("clientHints defaults on", A.buildHeaderRules([rMobile.profile])[0].action.requestHeaders.length === 4);
 
 // --- isHomeAssistantFlow ---
 function b64url(o) {
@@ -191,6 +198,7 @@ t("base64url payload accepted", A.isHomeAssistantFlow(jwt2));
 const store = {
   "acme-app": { enabled: true, profile: A.validateProfile(acme).profile },
 };
+let dnrRejectsClientHints = false; // Safari: "The header `Sec-CH-UA` is not recognized"
 let dnrReturnsUndefined = false; // Safari: getDynamicRules() resolves to undefined
 let dynamicRules = [{ id: 7, action: { type: "block" }, condition: {} }]; // stale leftover
 let grantedOrigins = new Set(["https://login.acme-app.com/*"]);
@@ -218,6 +226,9 @@ globalThis.chrome = {
   declarativeNetRequest: {
     getDynamicRules: async () => (dnrReturnsUndefined ? undefined : dynamicRules),
     updateDynamicRules: async ({ removeRuleIds, addRules }) => {
+      if (dnrRejectsClientHints && addRules.some((r) => r.action.requestHeaders.some((h) => /^sec-ch-ua/i.test(h.header)))) {
+        throw new Error("The header `Sec-CH-UA` is not recognized.");
+      }
       dynamicRules = dynamicRules.filter((r) => !removeRuleIds.includes(r.id)).concat(addRules);
     },
   },
@@ -313,6 +324,16 @@ load(path.join(EXT, "background.js"));
   await syncHeaderRules();
   dnrReturnsUndefined = false;
   t("undefined getDynamicRules still installs rule", dynamicRules.length === 1 && dynamicRules[0].action.requestHeaders[0].value === MOBILE_UA);
+
+  // Safari rejects Sec-CH-UA* names; the sync retries with User-Agent only,
+  // replacing (not duplicating) the existing rule.
+  dnrRejectsClientHints = true;
+  dynamicRules = [{ id: 1, action: { type: "block" }, condition: {} }];
+  await syncHeaderRules();
+  dnrRejectsClientHints = false;
+  t("client-hint rejection falls back to User-Agent only",
+    dynamicRules.length === 1 && dynamicRules[0].action.type === "modifyHeaders" &&
+    dynamicRules[0].action.requestHeaders.length === 1 && dynamicRules[0].action.requestHeaders[0].value === MOBILE_UA);
   store["acme-mobile"].enabled = false;
   await syncHeaderRules();
   delete store["acme-mobile"];
