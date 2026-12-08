@@ -29,16 +29,19 @@ final class RedirectHandler {
     /// the authorization code, so it is dropped after the window below rather
     /// than kept until the next redirect (PRIVACY.md: a captured code stays in
     /// memory only while its capture window is open).
-    private var lastHandled: URL?
+    private var lastHandled: (url: URL, token: UUID)?
     private static let duplicateWindowNanoseconds: UInt64 = 5_000_000_000
 
     func handle(_ url: URL) {
         // Safari can deliver the same URL more than once (e.g. a retried navigation).
-        if lastHandled == url { return }
-        lastHandled = url
+        if lastHandled?.url == url { return }
+        // The token ties the clear-up to this entry: an older timer must not
+        // clear a newer entry for the same URL (A, B, A within the window).
+        let token = UUID()
+        lastHandled = (url, token)
         Task {
             try? await Task.sleep(nanoseconds: Self.duplicateWindowNanoseconds)
-            if lastHandled == url { lastHandled = nil }
+            if lastHandled?.token == token { lastHandled = nil }
         }
 
         Task {
@@ -125,10 +128,17 @@ final class RedirectHandler {
     }
 
     #if os(macOS)
-    /// True for any build of this app: its bundle id is
-    /// `<BUNDLE_ID_PREFIX>.oauth-assist` (see Base.xcconfig).
+    /// True for any build of this app. The file name is checked first: every
+    /// build is "OAuth Assist for HA.app", and reading it needs no file
+    /// access. That matters because this app is sandboxed and can't read
+    /// other apps' bundles outside system locations, such as an Xcode build in
+    /// ~/Library/Developer, so Bundle(url:) returns nil for exactly the copy
+    /// most likely to be registered. The bundle id
+    /// (`<BUNDLE_ID_PREFIX>.oauth-assist`, see Base.xcconfig) is the second
+    /// signal, for copies that were renamed.
     private static func isOAuthAssistBuild(_ appURL: URL) -> Bool {
         if appURL.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL { return true }
+        if appURL.lastPathComponent == Bundle.main.bundleURL.lastPathComponent { return true }
         let id = Bundle(url: appURL)?.bundleIdentifier ?? ""
         return id == Bundle.main.bundleIdentifier || id.hasSuffix(".oauth-assist")
     }
