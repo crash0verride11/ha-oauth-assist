@@ -120,6 +120,30 @@ t("generic certificate allowed", rules(PBX, '"CODE_SIGN_IDENTITY[sdk=macosx*]" =
 t("provisioning profile rejected", has(PBX, 'PROVISIONING_PROFILE_SPECIFIER = "My Profile";', "provisioning-profile"));
 t("empty provisioning profile allowed", rules(PBX, 'PROVISIONING_PROFILE_SPECIFIER = "";').length === 0);
 
+// Xcode 27+ writes project.xcproj with JSON-style "KEY": "value" settings.
+const XCP = "safari/App/App.xcodeproj/project.xcproj";
+t("xcproj team id rejected", has(XCP, `        "DEVELOPMENT_TEAM": "${TEAM}",`, "development-team"));
+t("xcproj sdk-scoped team id rejected", has(XCP, `"DEVELOPMENT_TEAM[sdk=iphoneos*]": "${TEAM}",`, "development-team"));
+t("xcproj legacy-team-id rejected", has(XCP, `"legacy-team-id": "${TEAM}",`, "development-team"));
+t("xcproj empty team allowed", rules(XCP, '"DEVELOPMENT_TEAM": "",').length === 0);
+t("xcproj team via variable allowed", rules(XCP, '"DEVELOPMENT_TEAM": "$(DEVELOPMENT_TEAM)",').length === 0);
+t("xcproj object ids are not team ids", rules(XCP, '"id": "EF80622B30C7B7C100813DC2",').length === 0);
+t("xcproj named certificate rejected",
+  has(XCP, '"CODE_SIGN_IDENTITY": "Apple Development: A ' + 'Person (XYZ)",', "signing-certificate"));
+t("xcproj generic certificate allowed", rules(XCP, '"CODE_SIGN_IDENTITY": "Apple Development",').length === 0);
+t("xcproj provisioning profile rejected", has(XCP, '"PROVISIONING_PROFILE_SPECIFIER": "My Profile",', "provisioning-profile"));
+t("xcproj empty provisioning profile allowed", rules(XCP, '"PROVISIONING_PROFILE_SPECIFIER": "",').length === 0);
+
+// Values from safari/Local.xcconfig are blocked verbatim, in every file.
+const LOCAL = `// signing\nDEVELOPMENT_TEAM = ${TEAM}\nBUNDLE_ID_PREFIX = io.github.someone\nEMPTY =\nX = $(Y)\nZ = com.example\n`;
+const secrets = P.localSigningValues(LOCAL);
+t("Local.xcconfig values parsed", secrets.length === 2 && secrets.includes(TEAM) && secrets.includes("io.github.someone"));
+t("local team id rejected in any key", P.checkFile(XCP, Buffer.from(`"some-future-key": "${TEAM}"`), [], secrets)
+  .some((f) => f.rule === "local-signing"));
+t("local bundle prefix rejected outside Xcode files", P.checkFile("README.md", Buffer.from("io.github.someone.app"), [], secrets)
+  .some((f) => f.rule === "local-signing"));
+t("no Local.xcconfig, no values", P.localSigningValues("").length === 0);
+
 const HEADER = "//\n//  AppDelegate.swift\n//\n//  " + "Created by A Person on 2/18/26.\n//\n";
 t("Xcode name header rejected", has("safari/App/AppDelegate.swift", HEADER, "file-header"));
 t("Xcode copyright header rejected", has("safari/App/A.swift", "//  " + "Copyright © 2026 A Person.", "copyright-header"));

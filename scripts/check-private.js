@@ -32,21 +32,23 @@ const CONTENT_RULES = [
   {
     id: "development-team",
     xcode: true,
-    // Apple team IDs are 10 uppercase alphanumerics. Empty values and
-    // $(VARIABLE) references are fine.
-    re: /\b(DEVELOPMENT_TEAM(\[[^\]]*\])?|DevelopmentTeam)"?\s*=\s*"?[A-Z0-9]{10}\b/,
+    // Apple team IDs are 10 uppercase alphanumerics. Any key naming a team
+    // counts: DEVELOPMENT_TEAM (pbxproj, xcconfig, and the JSON-style
+    // project.xcproj of Xcode 27+), DevelopmentTeam, legacy-team-id. Empty
+    // values and $(VARIABLE) references are fine.
+    re: /[\w-]*(TEAM|Team|team)[\w-]*(\[[^\]]*\])?"?\s*[:=]\s*"?[A-Z0-9]{10}\b/,
     msg: "signing team ID; set it in safari/Local.xcconfig instead of Signing & Capabilities",
   },
   {
     id: "signing-certificate",
     xcode: true,
-    re: /\bCODE_SIGN_IDENTITY(\[[^\]]*\])?"?\s*=\s*"[^"]*:[^"]*"/,
+    re: /\bCODE_SIGN_IDENTITY(\[[^\]]*\])?"?\s*[:=]\s*"[^"]*:[^"]*"/,
     msg: "specific signing certificate (contains your name); use \"Apple Development\"",
   },
   {
     id: "provisioning-profile",
     xcode: true,
-    re: /\bPROVISIONING_PROFILE(_SPECIFIER)?(\[[^\]]*\])?"?\s*=\s*"?[^";\s]+/,
+    re: /\bPROVISIONING_PROFILE(_SPECIFIER)?(\[[^\]]*\])?"?\s*[:=]\s*"?[^";\s]+/,
     msg: "provisioning profile; leave empty and use automatic signing",
   },
   { id: "file-header", xcode: true, re: /^\s*\/\/\s*Created by\b/, msg: "Xcode file header with your name" },
@@ -72,11 +74,27 @@ function localIdentity() {
   return [...ids].filter((s) => s.length >= 4 && !/^(runner|root|user|admin)$/i.test(s));
 }
 
+// Values from the gitignored safari/Local.xcconfig (team ID, bundle id
+// prefix). These are blocked verbatim in every file, so the check does not
+// depend on knowing how a given Xcode version spells its keys.
+function localSigningValues(text) {
+  if (text === undefined) {
+    const p = path.join(ROOT, "safari", "Local.xcconfig");
+    text = fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
+  }
+  const values = [];
+  for (const line of text.split("\n")) {
+    const m = line.replace(/\/\/.*$/, "").match(/^\s*([A-Z_]+)\s*=\s*(\S+)\s*$/);
+    if (m && m[2].length >= 4 && !m[2].startsWith("$(") && !/example/i.test(m[2])) values.push(m[2]);
+  }
+  return values;
+}
+
 function isBinary(buf) {
   return buf.subarray(0, 8000).includes(0);
 }
 
-function checkFile(file, buf, identity = []) {
+function checkFile(file, buf, identity = [], secrets = []) {
   const found = [];
   for (const r of PATH_RULES) if (r.re.test(file)) found.push({ file, line: 0, rule: r.id, msg: r.msg });
   if (!buf || isBinary(buf)) return found;
@@ -86,6 +104,9 @@ function checkFile(file, buf, identity = []) {
     for (const r of CONTENT_RULES) {
       if (r.xcode && !xcode) continue;
       if (r.re.test(text)) found.push({ file, line: i + 1, rule: r.id, msg: r.msg });
+    }
+    for (const s of secrets) {
+      if (text.includes(s)) found.push({ file, line: i + 1, rule: "local-signing", msg: "a value from your safari/Local.xcconfig" });
     }
     if (xcode) {
       for (const id of identity) {
@@ -115,8 +136,8 @@ function trackedFiles() {
   });
 }
 
-function scan(files, identity) {
-  return files.flatMap(({ file, buf }) => checkFile(file, buf, identity));
+function scan(files, identity, secrets) {
+  return files.flatMap(({ file, buf }) => checkFile(file, buf, identity, secrets));
 }
 
 // Matched text is never printed: it may be the very thing being protected,
@@ -127,7 +148,7 @@ function report(found) {
 
 function main() {
   const tracked = process.argv.includes("--tracked");
-  const found = tracked ? scan(trackedFiles(), []) : scan(stagedFiles(), localIdentity());
+  const found = tracked ? scan(trackedFiles(), [], []) : scan(stagedFiles(), localIdentity(), localSigningValues());
   if (found.length === 0) return;
   console.error(`check-private: ${found.length} problem(s) in ${tracked ? "tracked" : "staged"} files:`);
   report(found);
@@ -140,4 +161,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { checkFile, scan, trackedFiles, PATH_RULES, CONTENT_RULES, XCODE_FILE };
+module.exports = { checkFile, scan, trackedFiles, localSigningValues, PATH_RULES, CONTENT_RULES, XCODE_FILE };
