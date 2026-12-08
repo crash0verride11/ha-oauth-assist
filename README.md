@@ -72,8 +72,6 @@ You need:
 - An **Apple Developer Account (free)** signed in to Xcode (Xcode → Settings
   → Accounts). A free account is enough; you don't need to join the paid
   developer program.
-- **Node.js** (from [nodejs.org](https://nodejs.org) or Homebrew). The build
-  uses it to read your provider profiles.
 
 Only the Mac version is supported for now.
 
