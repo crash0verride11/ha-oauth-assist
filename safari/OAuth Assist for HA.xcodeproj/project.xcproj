@@ -41,6 +41,12 @@
             "OAuth Assist for HA (macOS)/resources",
           ],
         }, {
+          "path": "AppIcon.icon",
+          "target-membership": [
+            "OAuth Assist for HA (iOS)/resources",
+            "OAuth Assist for HA (macOS)/resources",
+          ],
+        }, {
           "kind": "group",
           "path": "Resources",
           "children": [
