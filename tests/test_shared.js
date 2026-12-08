@@ -63,6 +63,9 @@ const variants = [
   ["no-scheme prefix", { ...acme, capture: [{ type: "redirect", redirectPrefixes: ["evilprefix"] }] }],
   ["watch HA itself", { ...acme, capture: [{ type: "redirect", redirectPrefixes: ["https://my.home-assistant.io/redirect/oauth"] }] }],
   ["extension scheme", { ...acme, capture: [{ type: "redirect", redirectPrefixes: ["chrome-extension://abc/"] }] }],
+  ["safari extension scheme", { ...acme, capture: [{ type: "redirect", redirectPrefixes: ["safari-web-extension://abc/"] }] }],
+  ["file scheme", { ...acme, capture: [{ type: "redirect", redirectPrefixes: ["file:///tmp/cb"] }] }],
+  ["javascript scheme", { ...acme, capture: [{ type: "redirect", redirectPrefixes: ["JavaScript://x%0Aalert(1)"] }] }],
   ["bad state rule", { ...acme, state: { rule: "forward-anywhere" } }],
   ["forward target smuggling", { ...acme, forwardUrl: "https://evil.com" }], // extra field: normalized copy must drop it
   ["headers not an array", { ...acme, requestHeaders: { header: "User-Agent" } }],
@@ -219,6 +222,7 @@ const store = {
   "acme-app": { enabled: true, profile: A.validateProfile(acme).profile },
 };
 let dnrRejectsClientHints = false; // Safari: "The header `Sec-CH-UA` is not recognized"
+let dnrOtherError = false; // a non-client-hint failure, rejecting only rules that carry client hints
 let dnrReturnsUndefined = false; // Safari: getDynamicRules() resolves to undefined
 let dynamicRules = [{ id: 7, action: { type: "block" }, condition: {} }]; // stale leftover
 let grantedOrigins = new Set(["https://login.acme-app.com/*"]);
@@ -248,6 +252,9 @@ globalThis.chrome = {
     updateDynamicRules: async ({ removeRuleIds, addRules }) => {
       if (dnrRejectsClientHints && addRules.some((r) => r.action.requestHeaders.some((h) => /^sec-ch-ua/i.test(h.header)))) {
         throw new Error("The header `Sec-CH-UA` is not recognized.");
+      }
+      if (dnrOtherError && addRules.some((r) => r.action.requestHeaders.some((h) => /^sec-ch-ua/i.test(h.header)))) {
+        throw new Error("Rule limit exceeded.");
       }
       dynamicRules = dynamicRules.filter((r) => !removeRuleIds.includes(r.id)).concat(addRules);
     },
@@ -354,6 +361,17 @@ load(path.join(EXT, "background.js"));
   t("client-hint rejection falls back to User-Agent only",
     dynamicRules.length === 1 && dynamicRules[0].action.type === "modifyHeaders" &&
     dynamicRules[0].action.requestHeaders.length === 1 && dynamicRules[0].action.requestHeaders[0].value === MOBILE_UA);
+
+  // Outside Safari, an unrelated failure is not retried without client hints:
+  // the old rules stay and the error is logged.
+  dnrOtherError = true;
+  dynamicRules = [{ id: 1, action: { type: "block" }, condition: {} }];
+  const origError = console.error;
+  console.error = () => {};
+  await syncHeaderRules();
+  console.error = origError;
+  dnrOtherError = false;
+  t("other DNR errors don't drop client hints", dynamicRules.length === 1 && dynamicRules[0].action.type === "block");
   store["acme-mobile"].enabled = false;
   await syncHeaderRules();
   delete store["acme-mobile"];
