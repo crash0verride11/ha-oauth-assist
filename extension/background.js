@@ -65,7 +65,10 @@ function syncHeaderRules() {
       const enabled = Object.values(store)
         .filter((e) => e && e.enabled && e.profile)
         .map((e) => e.profile);
-      const existing = await chrome.declarativeNetRequest.getDynamicRules();
+      // Safari resolves getDynamicRules() to undefined rather than [] (seen
+      // with no rules installed); calling .map on it threw and left Safari
+      // without header rules at all.
+      const existing = (await chrome.declarativeNetRequest.getDynamicRules()) || [];
       await chrome.declarativeNetRequest.updateDynamicRules({
         removeRuleIds: existing.map((r) => r.id),
         addRules: buildHeaderRules(enabled),
