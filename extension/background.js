@@ -79,6 +79,9 @@ function syncHeaderRules() {
         // Safari rejects Sec-CH-UA* header names and with them the whole
         // update. It never sends client hints, so retry without them; a
         // rejected update changes nothing, so the old rules are still there.
+        // Any other failure is reported as is, so Chrome never quietly loses
+        // its client-hint rules.
+        if (!isSafariExtension() && !/sec-ch-ua/i.test(String(e && e.message))) throw e;
         await chrome.declarativeNetRequest.updateDynamicRules({
           removeRuleIds,
           addRules: buildHeaderRules(enabled, { clientHints: false }),

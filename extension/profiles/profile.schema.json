@@ -44,7 +44,7 @@
             "minItems": 1,
             "items": {
               "type": "string",
-              "description": "URL prefix to intercept: a custom-scheme URI (e.g. \"com.acme.app://\") or an https prefix (e.g. \"https://login.acme-app.com/ios/\"). http:// and my.home-assistant.io are rejected."
+              "description": "URL prefix to intercept: a custom-scheme URI (e.g. \"com.acme.app://\") or an https prefix (e.g. \"https://login.acme-app.com/ios/\"). http://, browser extension schemes, about/blob/data/file/javascript, and my.home-assistant.io are rejected."
             }
           }
         }

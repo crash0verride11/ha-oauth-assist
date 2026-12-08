@@ -43,22 +43,37 @@ function isValidLoginOrigin(pattern) {
   return Boolean(m);
 }
 
+// Schemes a redirect prefix may not use: plain http, the browsers' own
+// extension pages (watching them could loop on our own pages), and local or
+// script schemes no OAuth redirect lands on. In Safari the app would also
+// claim a custom scheme for the whole OS (scripts/safari-schemes.js).
+const REJECTED_REDIRECT_SCHEMES = [
+  "http",
+  "chrome-extension",
+  "moz-extension",
+  "safari-web-extension",
+  "about",
+  "blob",
+  "data",
+  "file",
+  "javascript",
+];
+
 /**
  * Validates a redirect prefix. Two shapes are allowed:
  *  - a custom scheme URI, e.g. "com.acme.app://" or "msauth://…" (the browser
  *    cannot navigate these; we catch them in webNavigation)
  *  - an https URL prefix, e.g. "https://login.acme-app.com/ios/" (some
  *    providers finish on an https callback the app intercepts natively)
- * http:// is rejected; so is anything without a scheme.
+ * http://, extension and local schemes (REJECTED_REDIRECT_SCHEMES) are
+ * rejected; so is anything without a scheme.
  */
 function isValidRedirectPrefix(prefix) {
   if (typeof prefix !== "string" || prefix.length < 8) return false;
   const m = prefix.match(/^([a-z][a-z0-9+.-]*):\/\//i);
   if (!m) return false;
   const scheme = m[1].toLowerCase();
-  if (scheme === "http") return false;
-  // Guard against watching the forward target itself or extension pages.
-  if (scheme === "chrome-extension" || scheme === "moz-extension") return false;
+  if (REJECTED_REDIRECT_SCHEMES.includes(scheme)) return false;
   if (prefix.toLowerCase().startsWith("https://my.home-assistant.io")) return false;
   return true;
 }
