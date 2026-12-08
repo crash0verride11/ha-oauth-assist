@@ -1,0 +1,6 @@
+// Copy to Local.xcconfig (gitignored) and fill in both values.
+// Team ID: developer.apple.com > Account > Membership details, or
+// Xcode > Settings > Accounts. Bundle id prefix: any reverse-DNS name you
+// control, e.g. io.github.<your-github-username>.
+DEVELOPMENT_TEAM =
+BUNDLE_ID_PREFIX =
