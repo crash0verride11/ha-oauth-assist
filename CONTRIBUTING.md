@@ -66,6 +66,39 @@ go through the extension. Notes:
 - If another installed app claims the same scheme (on iOS, the provider's own
   app), the OS chooses which one opens. Uninstall the provider's app, or test
   on a device without it.
+- Build and run only the macOS scheme on a Mac. Running the iOS app on the
+  Mac ("Designed for iPad") at the same time registers a second extension
+  with the same identity: Safari lists it twice, and its extension storage
+  can break ("Failed to open extension storage database because of an
+  invalid schema version").
+
+**Request-header rules (`requestHeaders`) in Safari** need more than the
+extension's own permission. All of these were needed in testing (Safari 27.2):
+
+- **Content Blockers must be on for the login site** (Safari Settings →
+  Websites → Content Blockers, or per site). Safari runs extension
+  `declarativeNetRequest` rules on its content-blocker engine, so with
+  content blockers off the rule is silently skipped and the IdP sees
+  Safari's real User-Agent, typically answering `access_denied`
+  ([WebKit bug 303800](https://bugs.webkit.org/show_bug.cgi?id=303800)).
+  This holds even with no content-blocker extensions installed, and also for
+  View → Reload Without Content Blockers.
+- **Website access must be Allow** for the login site (Safari Settings →
+  Extensions → OAuth Assist for HA), not just the granted optional host
+  permission.
+- **Use a normal window.** Rules may not apply in a private window when
+  Safari was opened with a normal one, or the reverse
+  ([WebKit bug 303118](https://bugs.webkit.org/show_bug.cgi?id=303118)).
+- Safari before the fix for
+  [WebKit bug 290922](https://bugs.webkit.org/show_bug.cgi?id=290922)
+  rejects `Sec-CH-UA*` header names, and with them the whole rule. The
+  extension then retries without its client-hint operations (Safari never
+  sends client hints), so the User-Agent change still applies.
+
+To check whether header rules apply at all, open the extension's background
+console (Develop → Web Extension Background Content), add a rule that sets
+`User-Agent` for `httpbin.org` (`main_frame`), and load
+`https://httpbin.org/headers`.
 
 ## Tests
 
