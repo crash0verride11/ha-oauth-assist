@@ -158,6 +158,34 @@ t("bidi control rejected", has("extension/x.js", "a" + String.fromCharCode(0x202
 t("leading BOM allowed", !has("extension/x.json", String.fromCharCode(0xfeff) + "{}", "hidden-character"));
 t("plain file passes", rules("safari/App/A.swift", "import SafariServices\n").length === 0);
 
+// --- Safari scheme registration (scripts/safari-schemes.js) ---
+{
+  const os = require("os");
+  const fs = require("fs");
+  const S = require(path.join(__dirname, "..", "scripts", "safari-schemes.js"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oaa-schemes-"));
+  const write = (name, obj) => fs.writeFileSync(path.join(dir, name), typeof obj === "string" ? obj : JSON.stringify(obj));
+  const profile = (id, prefixes) => ({
+    schemaVersion: 1, id, name: id, loginOrigins: ["https://login.acme-app.com/*"],
+    capture: [{ type: "redirect", redirectPrefixes: prefixes }], state: { rule: "ha-jwt" },
+  });
+  write("acme.json", profile("acme-app", ["com.acme.app://cb", "https://login.acme-app.com/ios/"]));
+  write("acme2.json", profile("acme-two", ["Com.Acme.App://other", "acme2://cb"]));
+  write("https-only.json", profile("acme-web", ["https://login.acme-app.com/web/"]));
+  write("broken.json", "{ not json");
+  write("invalid.json", profile("acme-bad", ["http://insecure.example/"]));
+  write("index.json", { presets: ["acme.json"] });
+  write("profile.schema.json", { title: "schema" });
+  const { schemes, skipped } = S.collectSchemes(dir);
+  t("schemes: custom only, de-duplicated, sorted", JSON.stringify(schemes) === JSON.stringify(["acme2", "com.acme.app"]));
+  t("schemes: invalid and unparsable profiles skipped",
+    JSON.stringify(skipped.map((x) => x.file)) === JSON.stringify(["broken.json", "invalid.json"]));
+  t("schemes: missing dir is empty", S.collectSchemes(path.join(dir, "nope")).schemes.length === 0);
+  const types = S.urlTypes(schemes);
+  t("schemes: one Viewer URL type", types.length === 1 && types[0].CFBundleTypeRole === "Viewer" && types[0].CFBundleURLSchemes === schemes);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 // The repository itself must be clean. Skipped outside a git checkout.
 let tracked = null;
 try { tracked = P.trackedFiles(); } catch (_) {}

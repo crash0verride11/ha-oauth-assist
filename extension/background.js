@@ -34,13 +34,7 @@ async function getWatchList() {
   const list = [];
   for (const entry of Object.values(store)) {
     if (!entry || !entry.enabled || !entry.profile) continue;
-    for (const prefix of profileRedirectPrefixes(entry.profile)) {
-      list.push({
-        profileId: entry.profile.id,
-        stateRule: entry.profile.state.rule,
-        prefix,
-      });
-    }
+    list.push(...profileWatchEntries(entry.profile));
   }
   watchCache = list;
   return list;
@@ -136,49 +130,18 @@ let lastHandledUrl = null;
 let lastHandledAt = 0;
 
 async function handleRedirect(tabId, url) {
-  const watch = await getWatchList();
-  const match = watch.find((w) => url.startsWith(w.prefix));
-  if (!match) return;
-
-  let urlObj;
-  try {
-    urlObj = new URL(url);
-  } catch (e) {
-    return;
-  }
-  const q = urlObj.searchParams;
-  const code = q.get("code");
-  const state = q.get("state");
-  const error = q.get("error");
-
-  // A completed OAuth authorization response always carries either a `code`
-  // (success) or an `error` (failure) query parameter. Without one, matching the
-  // prefix is not enough to call this a callback: it's the user reaching the
-  // redirect URI some other way, e.g. to start a manual/CLI login.
-  if (!code && !error) return;
+  const result = resolveRedirect(url, await getWatchList());
+  if (!result) return;
 
   const now = Date.now();
   if (url === lastHandledUrl && now - lastHandledAt < 5000) return;
   lastHandledUrl = url;
   lastHandledAt = now;
 
-  // Auto-forward to Home Assistant when this is an HA-initiated flow. Failures
-  // are forwarded too, so HA's flow aborts now instead of timing out.
-  const haFlow =
-    match.stateRule === "ha-jwt" ? isHomeAssistantFlow(state) : Boolean(state);
-  if (haFlow) {
-    const haUrl = new URL(HA_FORWARD_URL);
-    if (code) {
-      haUrl.searchParams.set("code", code);
-    } else {
-      haUrl.searchParams.set("error", error);
-      const desc = q.get("error_description");
-      if (desc) haUrl.searchParams.set("error_description", desc);
-    }
-    haUrl.searchParams.set("state", state);
-    chrome.action.setBadgeText({ text: code ? "✓" : "!" });
-    chrome.action.setBadgeBackgroundColor({ color: code ? "#4CAF50" : "#c62828" });
-    chrome.tabs.update(tabId, { url: haUrl.toString() });
+  if (result.action === "forward") {
+    chrome.action.setBadgeText({ text: result.ok ? "✓" : "!" });
+    chrome.action.setBadgeBackgroundColor({ color: result.ok ? "#4CAF50" : "#c62828" });
+    chrome.tabs.update(tabId, { url: result.url });
     return;
   }
 
@@ -187,17 +150,10 @@ async function handleRedirect(tabId, url) {
   // blockers' anti-redirect filters (ERR_BLOCKED_BY_CLIENT), and storage also
   // avoids URL-length limits.
   await chrome.storage.local.set({
-    lastCapture: {
-      profileId: match.profileId,
-      time: now,
-      code: code || "",
-      state: state || "",
-      error: error || "",
-      errorDescription: q.get("error_description") || "",
-    },
+    lastCapture: { profileId: result.profileId, time: now, ...result.capture },
   });
 
-  if (code) {
+  if (result.ok) {
     chrome.action.setBadgeText({ text: "✓" });
     chrome.action.setBadgeBackgroundColor({ color: "#4CAF50" });
   }

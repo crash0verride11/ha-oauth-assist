@@ -13,4 +13,11 @@ BUNDLE_ID_PREFIX = com.example
 // Empty here on purpose. Set it in Local.xcconfig.
 DEVELOPMENT_TEAM =
 
+// The app targets' "Register Redirect URL Schemes" phase runs
+// scripts/safari-schemes.js, which reads extension/profiles/ and edits the
+// built Info.plist. A sandboxed script can only touch declared inputs and
+// outputs, and the built Info.plist can't be declared as an output (Xcode
+// already produces it), so script sandboxing is off for these targets.
+ENABLE_USER_SCRIPT_SANDBOXING = NO
+
 #include? "Local.xcconfig"
