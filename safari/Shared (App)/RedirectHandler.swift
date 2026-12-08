@@ -34,7 +34,10 @@ final class RedirectHandler {
 
         Task {
             do {
-                guard let result = try await resolve(url) else { return }
+                guard let result = try await resolve(url) else {
+                    passOn(url)
+                    return
+                }
                 act(on: result)
             } catch {
                 NSLog("OAuth Assist: could not resolve redirect: %@", String(describing: error))
@@ -88,11 +91,14 @@ final class RedirectHandler {
     private func act(on result: [String: Any]) {
         switch result["action"] as? String {
         case "forward":
-            // Belt and braces: only ever open the pinned forward URL.
+            // Belt and braces: only ever open the pinned forward URL. The host
+            // check is independent of shared.js, which also supplies `base`.
             guard let base = result["forwardBase"] as? String,
                   let target = result["url"] as? String,
                   target.hasPrefix(base + "?"),
-                  let url = URL(string: target)
+                  let url = URL(string: target),
+                  url.scheme == "https",
+                  url.host == Self.forwardHost
             else { return }
             #if os(iOS)
             UIApplication.shared.open(url)
@@ -107,6 +113,26 @@ final class RedirectHandler {
         default:
             break
         }
+    }
+
+    /// Host of shared.js's HA_FORWARD_URL, pinned here as a second check.
+    private static let forwardHost = "my.home-assistant.io"
+
+    /// The app claims whole schemes, but profiles watch narrower prefixes. A
+    /// URL on a claimed scheme that no profile matches belongs to some other
+    /// app (e.g. a shared scheme like `msauth`), so hand it on rather than
+    /// swallowing it.
+    private func passOn(_ url: URL) {
+        #if os(macOS)
+        let me = Bundle.main.bundleURL.standardizedFileURL
+        let other = NSWorkspace.shared.urlsForApplications(toOpen: url)
+            .first { $0.standardizedFileURL != me }
+        if let other {
+            NSWorkspace.shared.open([url], withApplicationAt: other, configuration: NSWorkspace.OpenConfiguration())
+            return
+        }
+        #endif
+        NSLog("OAuth Assist: ignored a %@: URL that matches no profile", url.scheme ?? "")
     }
 
     enum HandlerError: Error {
