@@ -75,8 +75,13 @@ go through the extension. Notes:
 **Request-header rules (`requestHeaders`) in Safari** need more than the
 extension's own permission. All of these were needed in testing (Safari 27.2):
 
-- **Content Blockers must be on for the login site** (Safari Settings →
-  Websites → Content Blockers, or per site). Safari runs extension
+- **Content Blockers must be on for the login site.** Safari only lets you
+  add a site while it is open: open the provider's login page, then turn
+  Content Blockers on for it from the address bar's page menu, or in Safari
+  Settings → Websites → Content Blockers under *Currently Open Websites*. A
+  site set before is listed under *Configured Websites*; if it's off there,
+  remove it (it then follows "When visiting other websites") or reopen the
+  page and set it again. Safari runs extension
   `declarativeNetRequest` rules on its content-blocker engine, so with
   content blockers off the rule is silently skipped and the IdP sees
   Safari's real User-Agent, typically answering `access_denied`
