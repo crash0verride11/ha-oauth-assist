@@ -183,6 +183,30 @@ t("plain file passes", rules("safari/App/A.swift", "import SafariServices\n").le
   t("schemes: missing dir is empty", S.collectSchemes(path.join(dir, "nope")).schemes.length === 0);
   const types = S.urlTypes(schemes);
   t("schemes: one Viewer URL type", types.length === 1 && types[0].CFBundleTypeRole === "Viewer" && types[0].CFBundleURLSchemes === schemes);
+
+  // The Xcode build step runs this file under osascript (JavaScript for
+  // Automation), which only exists on macOS; CI on Linux covers the shared
+  // logic above.
+  if (process.platform === "darwin") {
+    const { execFileSync } = require("child_process");
+    const script = path.join(__dirname, "..", "scripts", "safari-schemes.js");
+    const shared = path.join(__dirname, "..", "extension", "shared.js");
+    const src = path.join(dir, "Source.plist");
+    fs.writeFileSync(src, '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>KeepMe</key><string>yes</string></dict></plist>\n');
+    const osa = (profiles, out) => execFileSync("osascript", ["-l", "JavaScript", script, shared, profiles, src, out], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const asJson = (p) => JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", p], { encoding: "utf8" }));
+    const out = path.join(dir, "out", "Info.plist");
+    const log = osa(dir, out);
+    const plist = asJson(out);
+    t("osascript: registers the same schemes as Node", JSON.stringify(plist.CFBundleURLTypes?.[0]?.CFBundleURLSchemes) === JSON.stringify(schemes));
+    t("osascript: keeps the source plist's other keys", plist.KeepMe === "yes");
+    t("osascript: warns about skipped profiles", /warning: profile broken\.json skipped/.test(log) && /warning: profile invalid\.json skipped/.test(log));
+    const empty = path.join(dir, "none");
+    fs.mkdirSync(empty);
+    const out2 = path.join(dir, "out2", "Info.plist");
+    osa(empty, out2);
+    t("osascript: no custom-scheme profiles, no URL types", !("CFBundleURLTypes" in asJson(out2)));
+  }
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
