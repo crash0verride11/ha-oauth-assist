@@ -145,11 +145,26 @@ hands those addresses to the app, which runs the same code as the extension
 and sends the code to Home Assistant. Providers whose login ends on a
 regular `https://` address are handled by the extension itself.
 
+Two things follow from this:
+
+- **For app addresses, the build decides, not the *Enable* switch.** The app
+  handles every valid profile that was in `extension/profiles/` when you
+  built it, whether or not the provider is enabled in the extension. To turn
+  such a provider off in Safari, remove its profile from the folder and
+  build again. A profile you import on the *Manage providers…* page only
+  covers app addresses after you copy it into the folder and rebuild.
+- **The app claims the whole scheme.** For `com.acme.app://callback` it
+  claims every `com.acme.app://…` address. Addresses that match none of your
+  profiles are passed on to another app that handles the scheme, if there
+  is one. If the provider's own app is also installed on this Mac (for
+  example an iPhone app on Apple silicon), macOS picks one of the two, and a
+  login in that app may end up in OAuth Assist instead.
+
 ### If it doesn't work in Safari
 
 | What you see | Cause | What to do |
 | --- | --- | --- |
-| "Safari can't open the page because the address is invalid" | The provider's profile wasn't in `extension/profiles/` when you built, or isn't enabled | Copy it there and build again, and make sure the provider is enabled |
+| "Safari can't open the page because the address is invalid" | The provider's profile wasn't in `extension/profiles/` when you built, or doesn't validate (check Xcode's build warnings) | Copy a valid profile there and build again |
 | The provider answers `access_denied` or "An error has occurred" | Safari didn't apply the profile's User-Agent | Turn Content Blockers on for the login site (step 8), set the extension's access to the site to *Allow*, and use a normal (not private) window |
 | The extension isn't listed in Safari → Settings → Extensions | Safari doesn't know about the app yet | Run the app from Xcode again. If it still isn't listed, turn on Safari → Settings → Advanced → *Show features for web developers*, then allow unsigned extensions in the *Developer* tab |
 | The extension is listed twice | The iOS scheme was run on this Mac | Delete the iOS build from Xcode's build products and build only the macOS scheme |
@@ -212,7 +227,8 @@ provider:
 - `loginOrigins`: https match patterns for the provider's login pages.
   Enabling the profile asks the user for access to these.
 - `capture[].redirectPrefixes`: URL prefixes to intercept, such as the mobile
-  app's custom scheme and/or an https callback prefix. `http://` prefixes and
+  app's custom scheme and/or an https callback prefix. `http://`, browser
+  extension and local schemes (`file:`, `data:`, `javascript:`, …), and
   `my.home-assistant.io` itself are rejected.
 - `state.rule`: `"ha-jwt"` (default) forwards only when the OAuth `state` is
   a Home Assistant flow token. `"none"` forwards whenever `code` and `state`
