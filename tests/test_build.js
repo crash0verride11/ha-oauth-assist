@@ -228,6 +228,16 @@ t("plain file passes", rules("safari/App/A.swift", "import SafariServices\n").le
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+// The Safari app pins the forward host independently of shared.js; keep them equal.
+{
+  const fs = require("fs");
+  const swift = fs.readFileSync(path.join(__dirname, "..", "safari", "Shared (App)", "RedirectHandler.swift"), "utf8");
+  const shared = fs.readFileSync(path.join(__dirname, "..", "extension", "shared.js"), "utf8");
+  const pinned = (swift.match(/static let forwardHost = "([^"]+)"/) || [])[1];
+  const forward = (shared.match(/const HA_FORWARD_URL = "([^"]+)"/) || [])[1];
+  t("Safari app forward host matches HA_FORWARD_URL", Boolean(pinned) && Boolean(forward) && new URL(forward).host === pinned);
+}
+
 // The repository itself must be clean. Skipped outside a git checkout.
 let tracked = null;
 try { tracked = P.trackedFiles(); } catch (_) {}
