@@ -10,6 +10,17 @@ extension/profiles/*
 !extension/profiles/profile.schema.json
 dist/
 
+# Xcode / Safari: per-user state (contains the macOS username) and build output
+xcuserdata/
+*.xcuserstate
+*.xcuserdatad/
+DerivedData/
+build/
+*.xcarchive
+*.ipa
+# Signing identity (DEVELOPMENT_TEAM, bundle id prefix) lives here, never in project.pbxproj
+safari/Local.xcconfig
+
 # Local agent instructions
 CLAUDE.md
 
