@@ -191,6 +191,7 @@ t("base64url payload accepted", A.isHomeAssistantFlow(jwt2));
 const store = {
   "acme-app": { enabled: true, profile: A.validateProfile(acme).profile },
 };
+let dnrReturnsUndefined = false; // Safari: getDynamicRules() resolves to undefined
 let dynamicRules = [{ id: 7, action: { type: "block" }, condition: {} }]; // stale leftover
 let grantedOrigins = new Set(["https://login.acme-app.com/*"]);
 const listeners = {};
@@ -215,7 +216,7 @@ globalThis.chrome = {
     contains: async ({ origins }) => origins.every((o) => grantedOrigins.has(o)),
   },
   declarativeNetRequest: {
-    getDynamicRules: async () => dynamicRules,
+    getDynamicRules: async () => (dnrReturnsUndefined ? undefined : dynamicRules),
     updateDynamicRules: async ({ removeRuleIds, addRules }) => {
       dynamicRules = dynamicRules.filter((r) => !removeRuleIds.includes(r.id)).concat(addRules);
     },
@@ -304,6 +305,16 @@ load(path.join(EXT, "background.js"));
   store["acme-mobile"].enabled = false;
   await syncHeaderRules();
   t("disabling removes rule", dynamicRules.length === 0);
+
+  // Safari resolves getDynamicRules() to undefined when no rules exist; the
+  // sync must still install the rule instead of throwing.
+  dnrReturnsUndefined = true;
+  store["acme-mobile"].enabled = true;
+  await syncHeaderRules();
+  dnrReturnsUndefined = false;
+  t("undefined getDynamicRules still installs rule", dynamicRules.length === 1 && dynamicRules[0].action.requestHeaders[0].value === MOBILE_UA);
+  store["acme-mobile"].enabled = false;
+  await syncHeaderRules();
   delete store["acme-mobile"];
 
   // --- bundled preset refresh on update ---
