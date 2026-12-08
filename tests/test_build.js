@@ -158,6 +158,24 @@ t("bidi control rejected", has("extension/x.js", "a" + String.fromCharCode(0x202
 t("leading BOM allowed", !has("extension/x.json", String.fromCharCode(0xfeff) + "{}", "hidden-character"));
 t("plain file passes", rules("safari/App/A.swift", "import SafariServices\n").length === 0);
 
+// --- Safari source package (release asset linked from the README) ---
+{
+  let safari = null;
+  try { safari = B.readSafariSource("HEAD"); } catch (_) {}
+  if (safari) {
+    const names = Object.keys(safari);
+    const rel = names.map((n) => n.replace(/^oauth-assist-for-ha-safari\//, ""));
+    t("safari package: one top-level folder", names.every((n) => n.startsWith("oauth-assist-for-ha-safari/")));
+    t("safari package: has the Xcode project", rel.includes("safari/OAuth Assist for HA.xcodeproj/project.xcproj"));
+    t("safari package: has the scheme script and shared.js", rel.includes("scripts/safari-schemes.js") && rel.includes("extension/shared.js"));
+    t("safari package: has README, LICENSE, PRIVACY", ["README.md", "LICENSE", "PRIVACY.md"].every((x) => rel.includes(x)));
+    t("safari package: nothing outside the allowed paths",
+      rel.every((r) => B.SAFARI_PATHS.some((p) => (p.endsWith("/") ? r.startsWith(p) : r === p))));
+    t("safari package: no local signing config", !rel.some((r) => /Local\.xcconfig$|xcuserdata/.test(r)));
+    t("safari package: zip is deterministic", B.zip(safari).equals(B.zip(B.readSafariSource("HEAD"))));
+  }
+}
+
 // --- Safari scheme registration (scripts/safari-schemes.js) ---
 {
   const os = require("os");

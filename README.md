@@ -77,8 +77,10 @@ Only the Mac version is supported for now.
 
 ### Build and install
 
-1. **Get the source.** Clone this repository, or download it as a ZIP from
-   GitHub (*Code → Download ZIP*) and unzip it.
+1. **Get the source.** Download
+   [oauth-assist-for-ha-safari.zip](https://github.com/crash0verride11/ha-oauth-assist/releases/latest/download/oauth-assist-for-ha-safari.zip)
+   from the latest release and unzip it, or clone this repository. The
+   steps below refer to folders inside it.
 2. **Add your provider profiles.** Copy each provider profile (`.json`) into
    the `extension/profiles/` folder. A provider whose login ends on an app
    address (like `com.acme.app://…`) only works in Safari if its profile is

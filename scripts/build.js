@@ -4,8 +4,11 @@
  *
  *   node scripts/build.js [git-ref]      (default: HEAD)
  *
- * Writes dist/oauth-assist-for-ha-<version>-chrome.zip and -firefox.zip and
- * prints their SHA-256. Packages are built from the committed tree at
+ * Writes dist/oauth-assist-for-ha-<version>-chrome.zip and -firefox.zip, plus
+ * dist/oauth-assist-for-ha-safari.zip (the source needed to build the Safari
+ * app with Xcode), and prints their SHA-256. The Safari package has no
+ * version in its name so the README can link to
+ * releases/latest/download/oauth-assist-for-ha-safari.zip. Packages are built from the committed tree at
  * <git-ref>, never the working directory, so:
  *  - anyone can rebuild a store package from a tag and get identical bytes;
  *  - untracked files (local provider profiles, examples/) can't leak in.
@@ -44,6 +47,28 @@ function readTree(ref) {
   for (const name of names) {
     files[name.slice(SRC.length + 1)] = git(["show", `${ref}:${name}`]);
   }
+  return files;
+}
+
+// What a user needs to build the Safari app with Xcode: the extension, the
+// Xcode project, its scheme-registration script, and the docs and license.
+const SAFARI_PATHS = ["extension/", "safari/", "scripts/safari-schemes.js", "README.md", "LICENSE", "PRIVACY.md"];
+const SAFARI_DIR = `${NAME}-safari`;
+
+/**
+ * { "oauth-assist-for-ha-safari/<path>": Buffer } for the Safari source
+ * package at `ref`, or null when the ref has no safari/ project. Everything
+ * sits in one top-level folder, so unzipping gives a single directory with
+ * the same layout as the repository.
+ */
+function readSafariSource(ref) {
+  const names = git(["ls-tree", "-r", "-z", "--name-only", ref, "--", ...SAFARI_PATHS])
+    .toString("utf8")
+    .split("\0")
+    .filter(Boolean);
+  if (!names.some((n) => n.startsWith("safari/"))) return null;
+  const files = {};
+  for (const name of names) files[`${SAFARI_DIR}/${name}`] = git(["show", `${ref}:${name}`]);
   return files;
 }
 
@@ -193,6 +218,15 @@ function main() {
     const sha = crypto.createHash("sha256").update(buf).digest("hex");
     console.log(`${sha}  ${path.relative(ROOT, out)}  (${Object.keys(pkg).length} files)`);
   }
+
+  const safari = readSafariSource(commit);
+  if (safari) {
+    const buf = zip(safari);
+    const out = path.join(DIST, `${SAFARI_DIR}.zip`);
+    fs.writeFileSync(out, buf);
+    const sha = crypto.createHash("sha256").update(buf).digest("hex");
+    console.log(`${sha}  ${path.relative(ROOT, out)}  (${Object.keys(safari).length} files)`);
+  }
 }
 
 if (require.main === module) {
@@ -204,4 +238,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { zip, crc32, packageFiles, checkManifests };
+module.exports = { zip, crc32, packageFiles, checkManifests, readSafariSource, SAFARI_PATHS };
