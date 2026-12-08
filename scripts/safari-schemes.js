@@ -80,15 +80,25 @@ function run(argv) {
   if (plist.isNil()) throw new Error(`cannot read ${source}`);
   if (schemes.length) plist.setObjectForKey($(urlTypes(schemes)), "CFBundleURLTypes");
   else plist.removeObjectForKey("CFBundleURLTypes");
-  const dir = $(output).stringByDeletingLastPathComponent;
-  fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(dir, true, $(), null);
-  if (!plist.writeToFileAtomically(output, true)) throw new Error(`cannot write ${output}`);
+  // Leave the output alone when nothing changed, so its timestamp only moves
+  // when the schemes do. (This phase runs on every build: profiles are
+  // whatever the folder holds, and Xcode's dependency analysis can't see a
+  // profile's contents change. Debug builds re-sign the app every time
+  // regardless; that is Xcode's doing, not this file's.)
+  const current = $.NSDictionary.dictionaryWithContentsOfFile(output);
+  const unchanged = !current.isNil() && current.isEqualToDictionary(plist);
+  if (!unchanged) {
+    const dir = $(output).stringByDeletingLastPathComponent;
+    fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(dir, true, $(), null);
+    if (!plist.writeToFileAtomically(output, true)) throw new Error(`cannot write ${output}`);
+  }
 
   // "warning:" lines show up in Xcode's issue navigator.
   const lines = skipped.map((s) => `warning: profile ${s.file} skipped: ${s.errors.join("; ")}`);
-  lines.push(schemes.length
+  lines.push((schemes.length
     ? `safari-schemes: registered ${schemes.length} scheme(s)`
-    : "safari-schemes: no custom-scheme profiles; nothing registered");
+    : "safari-schemes: no custom-scheme profiles; nothing registered") +
+    (unchanged ? " (Info.plist unchanged)" : ""));
   return lines.join("\n");
 }
 

@@ -219,6 +219,13 @@ t("plain file passes", rules("safari/App/A.swift", "import SafariServices\n").le
     t("osascript: registers the same schemes as Node", JSON.stringify(plist.CFBundleURLTypes?.[0]?.CFBundleURLSchemes) === JSON.stringify(schemes));
     t("osascript: keeps the source plist's other keys", plist.KeepMe === "yes");
     t("osascript: warns about skipped profiles", /warning: profile broken\.json skipped/.test(log) && /warning: profile invalid\.json skipped/.test(log));
+    const before = fs.statSync(out).mtimeMs;
+    const log2 = osa(dir, out);
+    t("osascript: unchanged output isn't rewritten", fs.statSync(out).mtimeMs === before && /Info\.plist unchanged/.test(log2));
+    fs.writeFileSync(path.join(dir, "acme3.json"), JSON.stringify(profile("acme-three", ["acme3://cb"])));
+    osa(dir, out);
+    t("osascript: a profile change rewrites it", asJson(out).CFBundleURLTypes[0].CFBundleURLSchemes.includes("acme3"));
+    fs.rmSync(path.join(dir, "acme3.json"));
     const empty = path.join(dir, "none");
     fs.mkdirSync(empty);
     const out2 = path.join(dir, "out2", "Info.plist");
