@@ -258,6 +258,25 @@ function profileRedirectPrefixes(profile) {
     .flatMap((s) => s.redirectPrefixes);
 }
 
+/** True when running as a Safari web extension. */
+function isSafariExtension() {
+  try {
+    return chrome.runtime.getURL("").startsWith("safari-web-extension://");
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * True when a validated profile gets a request-header rule, i.e. exactly when
+ * buildHeaderRules would emit one for it (same options). In Safari those rules
+ * only apply with Content Blockers on for the site (WebKit bug 303800), so the
+ * popup flags such providers there.
+ */
+function profileUsesHeaderRules(profile, options) {
+  return buildHeaderRules([profile], options).length > 0;
+}
+
 /** Watch-list entries ({ profileId, stateRule, prefix }) of a validated profile. */
 function profileWatchEntries(profile) {
   return profileRedirectPrefixes(profile).map((prefix) => ({
@@ -446,6 +465,8 @@ if (typeof globalThis !== "undefined") {
     profileRedirectPrefixes,
     profileWatchEntries,
     profileCustomSchemes,
+    isSafariExtension,
+    profileUsesHeaderRules,
     resolveRedirect,
     loginOriginHost,
     profileCookieDomains,

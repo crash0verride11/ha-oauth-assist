@@ -194,6 +194,26 @@ t("base64url payload accepted", A.isHomeAssistantFlow(jwt2));
   t("resolve: rule none without state captures", r("com.acme.app://cb?code=X", none).action === "capture");
 }
 
+// --- Safari Content Blockers marker (popup) ---
+{
+  const saved = globalThis.chrome.runtime;
+  globalThis.chrome.runtime = { getURL: (p) => "safari-web-extension://ABC/" + p };
+  t("isSafariExtension true for safari-web-extension://", A.isSafariExtension() === true);
+  globalThis.chrome.runtime = { getURL: (p) => "chrome-extension://abc/" + p };
+  t("isSafariExtension false for chrome-extension://", A.isSafariExtension() === false);
+  globalThis.chrome.runtime = undefined;
+  t("isSafariExtension false without runtime", A.isSafariExtension() === false);
+  globalThis.chrome.runtime = saved;
+
+  const plain = A.validateProfile(acme).profile;
+  const chOnly = A.validateProfile({ ...acme, id: "acme-ch", requestHeaders: [{ header: "Sec-CH-UA", operation: "remove" }] }).profile;
+  const allHosts = A.validateProfile({ ...acmeMobile, id: "acme-any", loginOrigins: ["https://*/*"] }).profile;
+  t("header rules: UA profile uses them", A.profileUsesHeaderRules(rMobile.profile) && A.profileUsesHeaderRules(rMobile.profile, { clientHints: false }));
+  t("header rules: profile without requestHeaders doesn't", !A.profileUsesHeaderRules(plain));
+  t("header rules: client-hint-only profile doesn't in Safari mode", A.profileUsesHeaderRules(chOnly) && !A.profileUsesHeaderRules(chOnly, { clientHints: false }));
+  t("header rules: all-hosts profile gets no rule", !A.profileUsesHeaderRules(allHosts));
+}
+
 // --- background matching flow (simulate) ---
 const store = {
   "acme-app": { enabled: true, profile: A.validateProfile(acme).profile },
