@@ -16,6 +16,15 @@ in the extension and cannot be changed by a profile.
 captured code, in the browser's local extension storage on your device.
 Nothing is synced or sent to the developer or anyone else.
 
+**Safari.** The Safari version comes with a small Mac app. For providers
+whose login ends on an app address (like `com.acme.app://…`), Safari hands
+that address to the app instead of the extension. The app applies the same
+rules: it opens Home Assistant's redirect service in your browser, or shows
+the code in an app window for you to copy. The app keeps a captured code in
+memory only while that window is open, stores nothing, and makes no network
+requests of its own. The provider profiles you build it with are included
+in the app.
+
 **Request headers.** A profile may change the User-Agent and related
 browser-identity headers on its own login site, only after you enable it.
 
