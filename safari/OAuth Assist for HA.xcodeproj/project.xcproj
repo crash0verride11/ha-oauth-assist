@@ -383,6 +383,7 @@
         "CURRENT_PROJECT_VERSION": "1",
         "ENABLE_APP_SANDBOX": "YES",
         "ENABLE_HARDENED_RUNTIME": "YES",
+        "ENABLE_OUTGOING_NETWORK_CONNECTIONS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "$(DERIVED_FILE_DIR)/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "OAuth Assist for HA",
